@@ -1,0 +1,50 @@
+name: Publish MCVTT 0.18.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.18.0.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Lee-Yi-De/MCVTT' && github.event.before == '286a534752625ba06c92df2c09ebd14f3aa341bc'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '286a534752625ba06c92df2c09ebd14f3aa341bc'
+          persist-credentials: false
+      - name: Build and verify the pinned version
+        run: |
+          set -euo pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 build.py
+          python3 prism.py
+          python3 qa/verify_release.py
+          cp PLAYER.md dist/MCVTT-0.18.0-Player.md
+          cp DM.md dist/MCVTT-0.18.0-DM.md
+          cd dist
+          sha256sum MCVTT-0.18.0*.md MCVTT-0.18.0.jar MCVTT-0.18.0-Prism-JEI.zip > SHA256SUMS.txt
+          cat > NOTES.md <<'EOF'
+          ## 第一次遊玩
+          
+          下載 **MCVTT-0.18.0-Prism-JEI.zip**，用 PrismLauncher 新增實例 → 匯入，指定 Java 21。內含 JEI 和 Fabric API。已有 Minecraft Java 1.21.1 Fabric 和相容 Fabric API 可單獨安裝 JAR。升級前先備份世界，主機與玩家需同步更新。
+          
+          - **V** 領空白卡，手持右鍵即可命名。點選「找召喚物」可以追蹤。已移除對話與場景設定。
+          - **E → 小地圖** 查看半透明 RP 空間與區塊邊界，滑鼠移入可查看名稱。點「RP 空間」輸入名字即可單格建立。
+          - **T** 切換場內或場外，也能從地圖直接發文。
+          
+          本版由 GitHub Actions 重建。已做單機鍵鼠測試，待驗證實機 Prism 匯入及遠端多人連線。遇到問題請附重現步驟與移除個資後的錯誤訊息。
+          EOF
+      - name: Publish only this test build
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create v0.18.0 --repo Lee-Yi-De/MCVTT --target 286a534752625ba06c92df2c09ebd14f3aa341bc --prerelease --title 'MCVTT 0.18.0 測試版｜RP 空間小地圖與召喚物追蹤' --notes-file NOTES.md MCVTT-0.18.0.jar MCVTT-0.18.0-Prism-JEI.zip MCVTT-0.18.0-Player.md MCVTT-0.18.0-DM.md SHA256SUMS.txt
+          gh release view v0.18.0 --repo Lee-Yi-De/MCVTT --json assets,isDraft --jq '(.isDraft == false) and (.assets | length == 5)' | grep -x true
