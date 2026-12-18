@@ -1,0 +1,126 @@
+package star;
+
+import java.util.*;
+import static star.Table.*;
+import static star.Adventure.*;
+import static star.Verify.ok;
+import static star.Verify.fails;
+
+final class TurnTests extends CampaignTest {
+    String other;
+    Actor target(){return t.actors.get(other);}
+    Spot p=new Spot("overworld",0,60,0),q=p.offset(2,0,0);
+    void player(String op){t.apply(user("a"),c(op,hero,0,"","",0,0));}
+    void cast(){t.apply(user("a"),c("castLive",hero,0,G.toJson(new Cast(q,List.of(other),"","")),"",0,0));}
+    void answer(String extra){t.apply(user("b"),c("saveAnswer",other,0,extra,t.pending.token,0,0));}
+    Action f(){return hero().actions.getFirst();}
+    void run()throws Exception{
+        var cards=new ArrayList<Catalog.Card>();
+        Catalog.parse(com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(java.nio.file.Path.of("examples/wind-training.json"))),cards);
+        Actor example=prepare(cards.getFirst().data(),"a",false);
+        ok(example.fly==9&&example.speed==6&&example.swim==4,"offline example keeps three speeds");
+        ok(example.actions.getFirst().focus&&example.actions.getFirst().trigger==2&&example.actions.getFirst().duration==2,"offline area spell keeps linked rider");
+        ok(example.actions.get(1).trigger==3&&example.actions.getLast().trigger==1,"offline strike and self test imports");
+        Actor first=Catalog.hero("風","a"),second=Catalog.hero("枝","b");
+        first.speed=6;first.fly=8;first.swim=4;first.climb=0;first.actions.clear();
+        second.speed=6;second.hp=second.max=100;
+        hero=first.id;other=second.id;
+        t.add(first,0,0);t.add(second,2,0);
+        t.play(user("a"),hero,hero);t.play(user("b"),other,other);t.live.put(hero,q);t.live.put(other,q);
+        Action point=new Action();
+        ok(verify(t,first,point,new Cast(q,List.of(other),"","")).equals(List.of(second)),"choose single target among overlapping players");
+        fails(()->verify(t,first,point,new Cast(q,List.of(other,hero),"","")),"no duplicate hits through overlap");
+        fails(()->verify(t,first,point,new Cast(q,List.of("missing"),"","")),"reject absent target even at valid point");
+        point.shape=1;
+        fails(()->verify(t,first,point,new Cast(q,List.of(other),"","")),"area still requires all overlapping roles");
+        t.live.put(hero,p);
+        fails(()->player("dash"),"dash restricted to combat");
+        t.requireApproval=true;
+        t.apply(user("a"),c("inline",hero,0,"45","fly",0,0));
+        ok(hero().fly==9,"survival flight independent of DM review");
+        t.requireApproval=false;
+        hero().enrolled=target().enrolled=true;hero().init=22;target().init=12;
+        dm("beginLive");
+        hero().travel=5.5;
+        Step edge=limitStep(hero(),true,.6,0,.8,false,false,false);
+        ok(edge.clipped()&&edge.dx()==.3&&edge.dz()==.4&&edge.spent()==.5,"preserve partial diagonal at boundary");
+        Step drop=limitStep(hero(),false,1,-3,2,false,false,false);
+        ok(drop.clipped()&&drop.dx()==0&&drop.dz()==0&&drop.dy()==-3&&drop.spent()==0,"waiting player may fall without horizontal movement");
+        ok(!limitStep(hero(),false,0,-3,0,false,false,false).clipped(),"gravity alone needs no correction");
+        ok(limitStep(hero(),false,0,1,0,false,false,false).dy()==0,"waiting player cannot jump");
+        ok(limitStep(hero(),false,0,-2,0,true,false,false).dy()==0,"powered descent counts as flight");
+        ok(limitStep(hero(),true,0,0,1,false,true,false).spent()==0,"swim shares travel");
+        ok(limitStep(hero(),true,0,1,0,true,false,false).spent()==1,"can still take off after spending walk budget");
+        fails(()->t.apply(user("b"),c("dash",hero,0,"","",0,0)),"cannot dash for another player");
+        fails(()->t.apply(user("b"),c("dodge",other,0,"","",0,0)),"cannot dodge outside own turn");
+        player("dash");
+        ok(hero().used==1&&hero().travel==5.5&&allowance(hero(),false,false,false)==12,"dash extends current budget");
+        ok(allowance(hero(),true,false,false)==18&&allowance(hero(),false,true,false)==8&&allowance(hero(),false,false,true)==6,"dash works for all movement modes");
+        fails(()->player("dodge"),"cannot spend twice");
+        ok(Storage.parse(G.toJson(t)).actors.get(hero).dashing,"dash survives reconnect");
+        player("next");
+        t.apply(user("b"),c("dodge",other,0,"","",0,0));
+        dm("next");
+        ok(!hero().dashing&&hero().travel==0&&target().evading(),"start of turn resets only acting character");
+        ok(attackMode(hero(),target(),0)==-1&&attackMode(hero(),target(),1)==0,"attack disadvantage and cancellation");
+        ok(saveMode(target(),1,0)==1&&saveMode(target(),2,0)==0,"dodge only improves Dexterity saves");
+        target().states.add("受束縛");
+        ok(!target().evading()&&saveMode(target(),1,0)==-1,"restraint suppresses dodge");
+        target().states.clear();
+        Action f=new Action();f.name="霧障";f.kind=1;f.shape=0;f.type=1;f.dice="2";f.save=1;f.dc=25;f.trigger=3;f.duration=2;f.validate();
+        hero().actions.add(f);
+        cast();
+        ok(see("b").ask.mode(0)==1&&see("b").ask.mode(-1)==0,"modal previews Dodge before answering");
+        answer("+50");
+        ok(target().hp==99&&target().timed.isEmpty(),"save for half prevents rider");
+        dm("next");
+        ok(!target().evading(),"dodge expires on own turn");
+        dm("next");t.review=true;cast();answer("-50");
+        ok(t.pending!=null&&!target().has("失明")&&hero().used==0,"no effects before DM confirms");
+        dm("reject");ok(!target().has("失明")&&hero().used==0,"cancelled cast leaves resources intact");
+        cast();answer("-50");dm("decide");dm("decide");dm("commit");
+        ok(target().timed.isEmpty()&&target().hp==99,"invalidated hit has no condition or damage");
+        dm("next");dm("next");
+        cast();answer("+50");
+        t=Storage.parse(G.toJson(t));t.live.put(hero,p);t.live.put(other,q);
+        t.play(user("a"),hero,hero);t.play(user("b"),other,other);
+        ok(t.pending.outcomes.getFirst().saved,"save outcome survives pending review restart");
+        dm("commit");ok(target().timed.isEmpty(),"reloaded successful save prevents condition");
+        dm("next");dm("next");t.review=false;cast();answer("-50");
+        ok(target().has("失明")&&target().timed.getFirst().turns()==2,"failed save starts two target turns");
+        ok(see("c").get(other).has("失明")&&see("c").get(other).timed.isEmpty(),"bystanders see status without timer metadata");
+        t=Storage.parse(G.toJson(t));t.live.put(hero,p);t.live.put(other,q);
+        t.play(user("a"),hero,hero);t.play(user("b"),other,other);
+        ok(target().timed.size()==1&&target().has("失明"),"timers persist in storage");
+        dm("next");ok(target().timed.getFirst().turns()==2,"caster ending turn does not advance target timer");
+        dm("next");ok(target().timed.getFirst().turns()==1,"first target turn consumed");
+        target().states.add("失明");dm("next");dm("next");
+        ok(target().timed.isEmpty()&&target().has("失明"),"expiry keeps overlapping manual state");
+        target().states.clear();f().trigger=2;f().kind=4;f().focus=true;cast();
+        ok(target().has("受束縛")&&!canMove(target(),true,.01,6),"restraint blocks movement");
+        player("dropFocus");ok(!target().has("受束縛"),"ending concentration removes linked condition");
+        dm("next");dm("next");cast();dm("next");dm("next");
+        f().trigger=1;cast();
+        ok(!target().has("受束縛")&&target().has("中毒"),"new focus replaces old even if names coincide");
+        t.apply(user("dm"),c("status",other,0,"","",0,0));
+        ok(!target().has("中毒"),"DM clears timed condition");
+        dm("next");dm("next");cast();
+        t.apply(user("dm"),c("status",hero,3,"","",0,0));
+        ok(target().timed.isEmpty()&&!hero().has("專注"),"incapacitation drops effect");
+        t.apply(user("dm"),c("status",hero,3,"","",0,0));
+        dm("next");dm("next");f().focus=false;cast();
+        target().used=1;target().travel=3;int r=t.round;
+        dm("release");
+        ok(t.current().equals(other)&&target().used==0&&target().travel==0&&t.round==r,"withdraw acting leader refreshes successor");
+        ok(target().timed.isEmpty(),"withdraw removes sourced conditions");
+        dm("stop");ok(t.round==0&&!target().dodging&&!hero().dashing,"stop clears flags");
+        f().duration=11;fails(()->f().validate(),"reject forged long duration");
+        f().duration=1;f().kind=3;fails(()->f().validate(),"prevent negative status on heal");
+        f().kind=4;f().trigger=99;fails(()->f().validate(),"reject forged trigger");f().trigger=1;
+        Actor imported=prepare("{\"name\":\"入場\",\"dashing\":true,\"dodging\":true,\"timed\":[{}]}","a",false);
+        ok(!imported.dodging&&!imported.dashing&&imported.timed.isEmpty(),"imports do not grant combat state");
+        hero().enrolled=target().enrolled=true;dm("beginLive");dm("next");
+        t.apply(user("dm"),c("release",other,0,"","",0,0));
+        ok(t.current().equals(hero)&&t.round==2,"withdrawing last actor increments round");
+    }
+}

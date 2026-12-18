@@ -1,0 +1,9 @@
+{
+  "class":[{"name":"燈塔守夜人","source":"StarTable","hd":{"number":1,"faces":8},"proficiency":["int","wis"],"spellcastingAbility":"int","classTableGroups":[{"rowsSpellProgression":[[2],[3],[4,2],[4,3],[4,3,2]]}]}],
+  "race":[{"name":"燈翅族","source":"StarTable","speed":25,"size":["S"]}],
+  "background":[{"name":"觀星學徒","source":"StarTable","skillProficiencies":[{"arcana":true,"perception":true}]}],
+  "spell":[
+    {"name":"極光雪崩","source":"StarTable","level":2,"time":[{"number":1,"unit":"action"}],"duration":[{"type":"instant"}],"range":{"type":"cone","distance":{"type":"feet","amount":20}},"damageInflict":["cold"],"savingThrow":["constitution"],"areaTags":["N"],"entriesHigherLevel":[{"entries":["每升一環額外增加 {@scaledamage 4d6|2-9|1d6} 寒冷傷害。"]}],"entries":["A cold flash deals {@damage 4d6} cold damage on a failed save or half as much on a success."]},
+    {"name":"航路指引","source":"StarTable","level":0,"time":[{"number":1,"unit":"action"}],"range":{"type":"point","distance":{"type":"self"}},"entries":["一束極光在晴夜標示北方。"]}
+  ]
+}

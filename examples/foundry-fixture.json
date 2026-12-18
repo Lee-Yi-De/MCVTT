@@ -1,0 +1,9 @@
+{
+ "name":"測試星術師","type":"character",
+ "system":{"attributes":{"hp":{"value":24,"max":29},"ac":{"flat":15},"prof":3,"movement":{"walk":30}},
+ "abilities":{"dex":{"value":16,"proficient":1},"int":{"value":18}},"skills":{"arc":{"value":1}},
+ "spells":{"spell2":{"max":3}},"traits":{"dr":{"value":["cold"]}}},
+ "items":[{"name":"餘燼","type":"spell","system":{"level":2,"range":{"value":60},"target":{"template":{"type":"sphere","size":10}},
+ "activities":{"A":{"type":"save","save":{"ability":["dex"],"dc":{"formula":"15"}},"damage":{"onSave":"half","parts":[{"number":3,"denomination":6,"bonus":"","types":["fire"]}]}}}}},
+ {"name":"旅人護符","type":"equipment","system":{"description":{"value":"<p>記得回家的路。</p>"}}}]
+}

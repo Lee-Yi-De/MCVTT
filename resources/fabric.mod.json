@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "id": "startable",
+  "version": "0.18.0",
+  "name": "MCVTT",
+  "description": "Roleplay directly in your Minecraft world. Right-click a character card to begin.",
+  "environment": "*",
+  "entrypoints": {
+    "main": [
+      "star.Host"
+    ],
+    "client": [
+      "star.Client"
+    ]
+  },
+  "depends": {
+    "java": ">=21",
+    "minecraft": "1.21.1",
+    "fabricloader": ">=0.16.14",
+    "fabric-api": ">=0.116.1"
+  },
+  "mixins": [
+    "startable.mixins.json"
+  ]
+}

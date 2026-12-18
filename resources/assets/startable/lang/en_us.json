@@ -1,0 +1,16 @@
+{
+  "key.startable.quick": "Quick actions",
+  "key.startable.toggle": "MCVTT World & Initiative",
+  "category.startable": "MCVTT",
+  "key.startable.aim": "Aim in world / lock target",
+  "item.startable.character_card": "MCVTT · Character Card",
+  "item.startable.d4": "MCVTT · d4",
+  "item.startable.d6": "MCVTT · d6",
+  "item.startable.d8": "MCVTT · d8",
+  "item.startable.d10": "MCVTT · d10",
+  "item.startable.d12": "MCVTT · d12",
+  "item.startable.d20": "MCVTT · d20",
+  "item.startable.d100": "MCVTT · d100",
+  "item.startable.player_guide": "MCVTT Player Guide",
+  "item.startable.dm_guide": "MCVTT DM Guide"
+}

@@ -1,0 +1,368 @@
+{
+  "name": "霜燈術師・欄位測試",
+  "type": "character",
+  "system": {
+    "attributes": {
+      "spellcasting": "wis",
+      "spelldc": 16,
+      "ac": {
+        "flat": 14
+      },
+      "hp": {
+        "max": 26,
+        "value": 26
+      }
+    },
+    "abilities": {
+      "wis": {
+        "value": 18
+      }
+    },
+    "spells": {
+      "spell1": {
+        "max": 4
+      }
+    }
+  },
+  "items": [
+    {
+      "name": "冰雲",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "self"
+        },
+        "target": {
+          "template": {
+            "size": 15,
+            "type": "cone"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "save",
+            "save": {
+              "ability": [
+                "con"
+              ],
+              "dc": {
+                "calculation": "spellcasting"
+              }
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "雪脈",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "self"
+        },
+        "target": {
+          "template": {
+            "size": 15,
+            "type": "line"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "save",
+            "save": {
+              "ability": [
+                "con"
+              ],
+              "dc": {
+                "calculation": "spellcasting"
+              }
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        },
+        "properties": [
+          "concentration"
+        ]
+      }
+    },
+    {
+      "name": "祝福之歌",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "heal",
+            "activation": {
+              "type": "bonus"
+            },
+            "healing": {
+              "number": 2,
+              "denomination": 4,
+              "bonus": "@mod",
+              "types": [
+                "healing"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "寒夜流星",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "attack",
+            "attack": {
+              "flat": true,
+              "bonus": 6
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "霜降",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "damage",
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "星紋",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "attack",
+            "attack": {
+              "flat": false,
+              "bonus": 2
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "多重元素",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "damage",
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold",
+                    "fire"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "演算結界",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "save",
+            "save": {
+              "ability": [
+                "dex"
+              ],
+              "dc": {
+                "formula": "@prof + 13"
+              }
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "消耗寶珠",
+      "type": "spell",
+      "system": {
+        "level": 1,
+        "range": {
+          "units": "ft",
+          "value": 60
+        },
+        "target": {
+          "affects": {
+            "count": "1"
+          }
+        },
+        "activities": {
+          "custom": {
+            "type": "damage",
+            "consumption": {
+              "targets": [
+                {
+                  "type": "itemUses"
+                }
+              ]
+            },
+            "damage": {
+              "parts": [
+                {
+                  "number": 3,
+                  "denomination": 6,
+                  "types": [
+                    "cold"
+                  ]
+                }
+              ],
+              "onSave": "half"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

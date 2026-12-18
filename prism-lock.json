@@ -1,0 +1,20 @@
+[
+  {
+    "name": "fabric-api-0.116.19+1.21.1.jar",
+    "license": "Apache-2.0",
+    "url": "https://cdn.modrinth.com/data/P7dR8mSH/versions/xAFIszFy/fabric-api-0.116.19%2B1.21.1.jar",
+    "sha512": "f63299c1af20f56938b34cfdd800dceb867906cd02c4c9ff05181c5f2bf4b4511febe4e0ff47541ed22684db560974b4de93952c11cc5ea77165a7c614f26b82"
+  },
+  {
+    "name": "jei-1.21.1-fabric-19.76.1.484.jar",
+    "license": "MIT",
+    "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/VCxABAyw/jei-1.21.1-fabric-19.76.1.484.jar",
+    "sha512": "8751468c71ff32b9e6f34a9826cefb971ba84981965e76e6cec10fa65aaa22fb2daaded42aa3a8983077917c1e3dd716b180be47ea8b7a4f0b70bc2a2a98edb2"
+  },
+  {
+    "name": "mezz_config-1.21.1-fabric-0.7.4.jar",
+    "license": "MIT",
+    "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/TWw1tFoF/mezz_config-1.21.1-fabric-0.7.4.jar",
+    "sha512": "0604313c3f2584841f8bdab669fbdd09d31fb996947d26a01ce683507c5be9eff66087e096ea987fcce5408109690ca97e280087ebda6678f61b085c50967880"
+  }
+]

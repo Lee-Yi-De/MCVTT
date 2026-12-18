@@ -1,0 +1,17 @@
+{
+  "name":"霜燈學徒",
+  "level":3,
+  "casting":3,
+  "scores":[10,14,14,16,12,8],
+  "mod":[0,2,2,3,1,-1],
+  "saves":[0,2,2,5,3,-1],
+  "skills":[0,2,2,2,5,3,3,3,3,1,1,1,3,1,-1,-1,-1,-1],
+  "max":26,"hp":26,"ac":12,
+  "cap":[0,4,2,0,0,0,0,0,0,0],
+  "bio":"MCVTT 離線演練。先施放持燈，再使用特性中的寒風試煉，即可接續擲敏捷與專注豁免。",
+  "actions":[
+    {"name":"持燈","section":"spell","kind":5,"shape":5,"slot":1,"focus":true,"note":"霜燈亮起。維持專注直到主動熄滅或被打斷。"},
+    {"name":"寒風試煉","section":"feature","kind":1,"shape":5,"dice":"4","type":2,"save":1,"dc":12,"note":"僅供離線練習，對自己結算 4 點寒冷傷害，敏捷成功減半。"},
+    {"name":"微光療癒","section":"spell","kind":3,"shape":5,"slot":1,"dice":"1d4+3","perLevel":"1d4","preparation":"off"}
+  ]
+}

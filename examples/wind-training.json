@@ -1,0 +1,14 @@
+{
+  "name":"風鈴斥候",
+  "level":3,"casting":4,
+  "scores":[10,16,12,10,14,10],"mod":[0,3,1,0,2,0],"saves":[0,5,1,0,4,0],
+  "skills":[0,3,3,3,0,0,0,0,0,2,2,2,4,4,0,0,0,0],
+  "speed":6,"fly":9,"swim":4,"max":24,"hp":24,"ac":14,
+  "cap":[0,4,2,0,0,0,0,0,0,0],
+  "bio":"原創測試角色。步行 30 呎、飛行 45 呎、游泳 20 呎。請用空白角卡匯入本角色。",
+  "actions":[
+    {"name":"風鈴結界","section":"spell","kind":2,"shape":1,"range":12,"size":2,"save":1,"dc":13,"type":2,"dice":"1d4","slot":1,"focus":true,"trigger":2,"duration":2,"note":"半徑 10 呎。敏捷失敗受寒冷傷害並受束縛。可能波及隊友。"},
+    {"name":"炫光箭","section":"gear","kind":0,"shape":0,"hit":5,"range":12,"type":5,"dice":"1d6+3","trigger":3,"duration":1,"note":"命中後失明 1 回合。"},
+    {"name":"試藥","section":"feature","kind":4,"shape":5,"type":4,"dice":"1","trigger":1,"duration":2,"note":"單人驗收用。對自己造成 1 點毒素傷害並在戰鬥中附加中毒。"}
+  ]
+}

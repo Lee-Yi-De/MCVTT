@@ -1,0 +1,16 @@
+{
+  "key.startable.quick": "隨身動作與回合",
+  "key.startable.toggle": "MCVTT 世界與先攻",
+  "category.startable": "MCVTT",
+  "key.startable.aim": "世界瞄準 / 鎖定落點",
+  "item.startable.character_card": "MCVTT · 角色卡",
+  "item.startable.d4": "MCVTT骰 · d4",
+  "item.startable.d6": "MCVTT骰 · d6",
+  "item.startable.d8": "MCVTT骰 · d8",
+  "item.startable.d10": "MCVTT骰 · d10",
+  "item.startable.d12": "MCVTT骰 · d12",
+  "item.startable.d20": "MCVTT骰 · d20",
+  "item.startable.d100": "MCVTT骰 · d100",
+  "item.startable.player_guide": "MCVTT 玩家手冊",
+  "item.startable.dm_guide": "MCVTT DM 手冊"
+}

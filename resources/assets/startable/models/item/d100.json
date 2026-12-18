@@ -1,0 +1,42 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "startable:item/d100"
+  },
+  "display": {
+    "firstperson_righthand": {
+      "rotation": [
+        0,
+        -16,
+        5
+      ],
+      "translation": [
+        -1.6,
+        4.6,
+        0
+      ],
+      "scale": [
+        0.43,
+        0.43,
+        0.43
+      ]
+    },
+    "firstperson_lefthand": {
+      "rotation": [
+        0,
+        -16,
+        5
+      ],
+      "translation": [
+        -1.6,
+        4.6,
+        0
+      ],
+      "scale": [
+        0.43,
+        0.43,
+        0.43
+      ]
+    }
+  }
+}

@@ -1,0 +1,121 @@
+package star;
+import static star.Table.*;
+import java.util.*;
+import java.nio.file.*;
+import com.google.gson.*;
+public class Verify {
+    static int count;
+    static void ok(boolean b,String name){
+        if(!b)throw new AssertionError(name);System.out.println("PASS "+(++count)+" "+name);
+    }
+    static void fails(Runnable task,String s){try{task.run();throw new AssertionError(s);}catch(IllegalArgumentException ex){ok(true,s);}}
+    static Map<String,String> users=Map.of("a","Ann","b","Ben","g","GameMaster");
+    static User gm=new User("g","GameMaster",true,"world",0,0,0,users),ann=new User("a","Ann",false,"world",0,0,0,users),ben=new User("b","Ben",false,"world",0,0,0,users);
+    static Table t=new Table();
+    static Cmd q(String op,Actor a,int x,int z,int n,String s,String extra){return new Cmd(op,t.rev,a==null?"":a.id,x,z,n,0,s,extra);}
+    static void run(User u,String op,Actor a,int x,int z,int i){t.apply(u,q(op,a,x,z,i,"",""));}
+    public static void main(String[] args)throws Exception{
+        run(gm,"demo",null,0,0,0);List<Actor> actors=List.copyOf(t.actors.values());Actor a=actors.getFirst();
+        ok(actors.size()==5,"mock encounter");
+        Action f=a.actions.get(1);
+        ok(targets(actors,a,f,5,0).size()==4,"sphere includes allied token");
+        ok(targets(actors,a,f,7,-1).size()==3,"adjust center excludes ally");
+        ok(inside(a,f,4,0,0,0)&&!inside(a,f,5,0,0,0),"sphere edge inclusive");
+        ok(inside(a,a.actions.get(2),2,0,2,1)&&!inside(a,a.actions.get(2),2,0,-2,0),"cone direction");
+        ok(inside(a,a.actions.get(3),0,5,0,20)&&!inside(a,a.actions.get(3),0,5,1,20),"line width");
+        ok(inside(a,a.actions.get(4),5,1,6,2),"square corner");
+        ok(inside(a,a.actions.get(5),0,0,0,0)&&!inside(a,a.actions.get(5),0,0,1,0),"self");
+        ok(!inside(a,a.actions.get(0),3,0,4,0),"single");
+        String id=a.id;fails(()->run(ben,"use",a,5,0,1),"deny forged ownership");
+        fails(()->run(ann,"start",a,0,0,0),"deny GM command");
+        t.apply(gm,q("owner",a,0,0,0,"","a"));
+        fails(()->run(ann,"use",a,35,0,1),"range guard");
+        ok(t.actors.get(id).slots[3]==2,"failed cast preserves resources");
+        Cmd cast=q("use",a,7,-1,1,"","");t.apply(ann,cast);
+        ok(t.effect.targets().size()==3&&t.actors.get(id).slots[3]==1,"server resolves multi-target once");
+        fails(()->t.apply(ann,cast),"stale command replay");
+        run(gm,"undo",a,0,0,0);ok(t.actors.get(id).slots[3]==2&&t.actors.values().stream().allMatch(b->b.hp==b.max),"undo restores all targets and slot");
+        run(ann,"use",a,0,0,5);ok(t.actors.get(id).actions.get(5).left==2,"potion consumed");
+        t.apply(ann,q("chat",a,0,0,3,"secret","b"));
+        ok(t.view("g",true,users).log.stream().noneMatch(e->e.body().contains("secret"))&&t.view("b",false,users).log.getLast().body().contains("secret"),"whisper recipient isolation");
+        run(gm,"hide",actors.get(1),0,0,0);
+        ok(t.view("a",false,users).actors.size()==4,"hidden actor excluded from player view");
+        ok(targets(t.actors.values(),t.actors.get(id),f,7,-1).size()==2,"hidden actor excluded from effects");
+        run(gm,"start",a,0,0,0);run(gm,"strict",a,0,0,0);int size=t.order.size();
+        for(int j=0;j<size;j++)run(gm,"next",a,0,0,0);
+        ok(t.round==2,"turn order round increment");
+        while(!t.current().equals(id))run(gm,"next",a,0,0,0);
+        fails(()->run(ann,"move",a,17,1,0),"movement budget");
+        run(ann,"move",a,-1,1,0);run(ann,"use",a,-1,1,5);
+        fails(()->run(ann,"use",a,-1,1,5),"strict action budget");
+        run(gm,"next",a,0,0,0);fails(()->run(ann,"move",a,-1,2,0),"out-of-turn use blocked");
+        Actor b=new Actor();b.res.add("火焰");ok(b.adjust(17,"火焰")==8,"resistance rounds down");
+        b.immune.add("火焰");ok(b.adjust(100,"火焰")==0,"immunity overrides resistance");
+        b.weak.add("寒冷");ok(b.adjust(17,"寒冷")==34,"vulnerability");
+        b.temp=5;b.states.add("專注");b.hurt(6);ok(b.hp==31&&b.temp==0,"temp HP first");b.hurt(100);ok(!b.has("專注"),"zero HP ends concentration");
+        fails(()->roll("999d500",false),"bounded dice");
+        ok(Formula.parse("2d6+2d6",false).count()==4,"support multiple dice pools");
+        for(int j=0;j<125;j++)t.apply(ben,q("roll",null,0,0,0,"2d6+1",""));
+        ok(t.log.size()==120,"recent log cap");
+        Table restored=G.fromJson(G.toJson(t),Table.class);
+        ok(restored.snapshot().equals(t.snapshot())&&restored.history.isEmpty(),"JSON persistence round trip");
+        var cards=new ArrayList<Catalog.Card>();
+        Catalog.parse(JsonParser.parseString(Files.readString(Path.of("examples/StarTable-sample.json"))),cards);
+        ok(cards.size()==4&&cards.getFirst().actor(),"native compendium");
+        Catalog.parse(JsonParser.parseString(Files.readString(Path.of("examples/foundry-fixture.json"))),cards);
+        Actor imp=G.fromJson(cards.getLast().data(),Actor.class);
+        ok(imp.max==29&&imp.hp==24&&imp.ac==15&&imp.saves[1]==6&&imp.skills[4]==7&&imp.res.contains("寒冷"),"Foundry actor mapping");
+        ok(imp.actions.getFirst().kind==1&&imp.actions.getFirst().dc==15&&imp.actions.getFirst().slot==2,"bounded save activity mapping");
+        ok(imp.actions.getLast().kind==5,"manual fallback for equipment");
+        Catalog.parse(JsonParser.parseString("{\"monster\":[{\"name\":\"M\",\"ac\":[13],\"hp\":{\"average\":19},\"dex\":14}]}"),cards);
+        Actor mon=G.fromJson(cards.getLast().data(),Actor.class);ok(mon.hp==19&&mon.ac==13&&mon.mod[1]==2,"monster mapping");
+        Catalog.parse(JsonParser.parseString(Files.readString(Path.of("examples/activity-fixture.json"))),cards);
+        Actor spells=G.fromJson(cards.getLast().data(),Actor.class);
+        var act=spells.actions;
+        ok(act.get(0).kind==1&&act.get(0).dc==16&&act.get(0).shape==2&&act.get(0).size==3,"cone with exported spell DC");
+        ok(act.get(1).shape==3&&act.get(1).focus,"line and concentration");
+        ok(act.get(2).cost==1&&act.get(2).kind==3&&act.get(2).dice.equals("2d4+4"),"healing uses actor casting mod and bonus action");
+        ok(act.get(3).kind==0&&act.get(3).hit==6,"flat attack bonus");
+        ok(act.get(4).kind==4&&act.get(4).range==12,"direct single target");
+        ok(act.size()==9&&act.subList(5,9).stream().allMatch(action->action.kind==5),"manual for unresolved attack, type choice, formula and custom cost");
+        var provenance=new ArrayList<Catalog.Card>();
+        var raw=JsonParser.parseString("""
+            {"name":"霜燈","type":"npc","system":{"source":{"book":"North","page":"17"}}}
+            """);
+        Catalog.parse(raw,provenance,"冬.json");Catalog.parse(raw,provenance,"copy.json");
+        var local=new ArrayList<Catalog.Card>();
+        ok(Catalog.merge(local,provenance)==1&&Catalog.merge(local,provenance)==0,"duplicate source skipped despite new actor ids and filename");
+        var first=local.getFirst();
+        ok(first.matches("north p.17")&&first.matches("冬.json")&&first.matches("fvtt")&&!first.data().contains("冬.json"),"search provenance without uploading file name");
+        raw.getAsJsonObject().addProperty("source","Alt");
+        Catalog.parse(raw,provenance,"冬.json");
+        ok(Catalog.merge(local,provenance)==1,"same name changed source kept separately");
+        var oldCard=G.fromJson("{\"name\":\"old\",\"tag\":\"角色\"}",Catalog.Card.class);
+        ok(oldCard.matches("old")&&oldCard.source().isEmpty(),"catalog before source fields still readable");
+        var frost=new ArrayList<Catalog.Card>();
+        Catalog.parse(JsonParser.parseString(Files.readString(Path.of("examples/FrostHarbor.json"))),frost);
+        ok(frost.size()==12&&frost.stream().filter(c->G.fromJson(c.data(),Action.class).kind==5).count()==1,"12 original Frost Harbor cards with one narrative action");
+        ok(frost.stream().map(c->G.fromJson(c.data(),Action.class)).filter(x->x.kind==1||x.kind==2).count()==5,"five Frost Harbor save actions");
+        new CampaignTest().checks();
+        new CardTests().runAll();
+        new DiceTests().checksDice();
+        new FormulaTests().run();
+        new PersonaTests().run();
+        new BookTests().run();
+        new SheetTests().run();
+        new CastingTests().run();
+        new FocusTests().run();
+        new WorldTests().run();
+        new TurnTests().run();
+        new PartyTests().run();
+        RouteTests.run();
+        new ZoneTests().run();
+        new ContinuityTests().run();
+        new FightTests().run();
+        new FightTests().reactions();
+        new FightTests().nested();
+        new OpportunityTests().run();
+        new OpportunityTests().reach();
+        System.out.println(count+" checks passed");
+    }
+}

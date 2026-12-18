@@ -1,0 +1,28 @@
+name: 測試問題回報
+description: 回報崩潰、操作不便、規則或同步錯誤
+title: "[測試] "
+body:
+  - type: markdown
+    attributes:
+      value: "這是公開頁面。請移除帳號、IP、世界座標、檔案路徑與私訊。請勿上傳整個世界或未授權的規則資料。"
+  - type: input
+    id: version
+    attributes:
+      label: 模組版本與環境
+      placeholder: 0.18.0，Prism 原包，Java 21，雙人區網，GUI 2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 如何重現
+      description: 從拿在手上的物品開始，依序列出按鍵、滑鼠操作與另一人的操作。
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: 預期與實際結果
+      description: 哪一步卡住？有看到提示嗎？可附已遮蔽個資的畫面或錯誤摘要。
+    validations:
+      required: true
