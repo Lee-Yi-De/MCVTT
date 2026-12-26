@@ -1,6 +1,7 @@
 {
   "key.startable.quick": "隨身動作與回合",
-  "key.startable.toggle": "MCVTT 世界與先攻",
+  "key.startable.toggle": "MCVTT 跑團首頁",
+  "item.startable.card_album": "MCVTT · 角卡冊",
   "category.startable": "MCVTT",
   "key.startable.aim": "世界瞄準 / 鎖定落點",
   "item.startable.character_card": "MCVTT · 角色卡",

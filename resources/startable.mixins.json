@@ -3,7 +3,7 @@
   "minVersion":"0.8",
   "package":"star.mixin",
   "compatibilityLevel":"JAVA_21",
-  "mixins":["RoleNameMixin","FlightMixin"],
+  "mixins":["RoleNameMixin","FlightMixin","AlbumDeathMixin"],
   "client":["TurnInputMixin","RoleEntryMixin","ChatInputMixin","ChatLinesMixin","MonsterMixin","ZoneHudMixin"],
   "injectors":{"defaultRequire":1}
 }

@@ -56,9 +56,10 @@ final class DiceTray {
                 int ww=width>=410?46:34;
                 for(int i=1;i>=0;i--){
                     boolean side=i==1,chosen=ZoneChat.inside()&&ZoneChat.ooc==side;
-                    boolean unread=ZoneChat.unread.contains(new ZoneChat.Key(z.id(),side));
+                    int unread=ZoneChat.unread(z.id(),side);
                     tail-=ww;
-                    btn(g,(side?"場外":"場內")+(unread?" •":""),tail,by,ww,side?0xffb7d8ff:sea,()->ZoneChat.post(side));
+                    String tab=(width>=410?(side?"場外":"場內"):(side?"外":"內"));
+                    btn(g,ZoneChat.badge(tab,unread),tail,by,ww,side?0xffb7d8ff:sea,()->ZoneChat.post(side));
                     if(chosen){
                         int c=side?0xff82c6ff:0xff61edbc;
                         g.drawBorder(tail,by,ww,16,c);g.fill(tail,by+14,tail+ww,by+16,c);

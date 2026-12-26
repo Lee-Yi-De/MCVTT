@@ -1,6 +1,7 @@
 {
   "key.startable.quick": "Quick actions",
-  "key.startable.toggle": "MCVTT World & Initiative",
+  "key.startable.toggle": "MCVTT Home",
+  "item.startable.card_album": "MCVTT · Character Card Album",
   "category.startable": "MCVTT",
   "key.startable.aim": "Aim in world / lock target",
   "item.startable.character_card": "MCVTT · Character Card",

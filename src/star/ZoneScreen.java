@@ -12,31 +12,38 @@ final class ZoneScreen extends Screen {
     TextFieldWidget field;
     boolean confirm;
     int page;
+    final java.util.Map<Key,ButtonWidget> tabs=new java.util.HashMap<>();
+    ButtonWidget next,report;
     ZoneScreen(String draft){super(Text.literal("RP 空間"));this.draft=draft;name=draftName;}
     public boolean shouldPause(){return false;}
     public void close(){mc().setScreen(new ChatScreen(draft));}
     void rebuild(){clearChildren();init();}
-    void button(String label,int x,int y,int w,boolean enabled,Runnable run){
+    ButtonWidget button(String label,int x,int y,int w,boolean enabled,Runnable run){
         var b=addDrawableChild(ButtonWidget.builder(Text.literal(label),k->run.run()).dimensions(width/2-148+x,height/2-110+y,w,18).build());
         b.active=enabled;
+        return b;
     }
     void switchTo(String id,boolean ooc){select(id,ooc);close();}
     protected void init(){
+        tabs.clear();
         int pages=Math.max(1,(list.zones().size()+3)/4);
         page=Math.min(page,pages-1);
         if(list.zones().stream().noneMatch(z->z.id().equals(editing))){editing="";confirm=false;}
-        button(ReportScreen.unread>0?"戰報 •":"戰報",116,3,51,true,()->mc().setScreen(new ReportScreen(this)));
+        report=button(ReportScreen.unread>0?"戰報 •":"戰報",116,3,51,true,()->mc().setScreen(new ReportScreen(this)));
         button("一般聊天",170,3,69,true,()->switchTo("",false));
         button("返回",243,3,51,true,this::close);
         for(int i=0;i<4&&i+page*4<list.zones().size();i++){
             var z=list.zones().get(i+page*4);int y=29+i*22;
             boolean in=list.here().contains(z.id());
-            button(unread.contains(new Key(z.id(),false))?"場內 •":"場內",154,y,44,in,()->switchTo(z.id(),false));
-            button(unread.contains(new Key(z.id(),true))?"場外 •":"場外",200,y,45,in,()->switchTo(z.id(),true));
+            tabs.put(new Key(z.id(),false),button(badge("場內",unread(z.id(),false)),154,y,44,in,()->switchTo(z.id(),false)));
+            tabs.put(new Key(z.id(),true),button(badge("場外",unread(z.id(),true)),200,y,45,in,()->switchTo(z.id(),true)));
             button("管理",247,y,47,z.owner().equals(view.me),()->{editing=z.id();name=z.name();note="";confirm=false;rebuild();});
         }
         button("‹",2,118,23,page>0,()->{page--;rebuild();});
         button("›",71,118,23,page+1<pages,()->{page++;rebuild();});
+        next=button("下一則未讀",99,118,120,nextUnread()!=null,()->{
+            var target=nextUnread();if(target!=null)switchTo(target.zone(),target.ooc());
+        });
         button("新空間",224,118,70,true,()->{editing="";name="";confirm=false;note="";rebuild();});
         field=new TextFieldWidget(textRenderer,width/2-144,height/2+53,136,17,Text.literal("RP 空間名稱"));
         field.setMaxLength(18);field.setPlaceholder(Text.literal("輸入 RP 空間名稱"));field.setText(name);
@@ -59,7 +66,13 @@ final class ZoneScreen extends Screen {
             });
         }
     }
-    public void tick(){if(view==null||mc().player==null)mc().setScreen(null);}
+    public void tick(){
+        if(view==null||mc().player==null){mc().setScreen(null);return;}
+        // Update labels in place: rebuilding would discard text focus and cursor selection.
+        tabs.forEach((key,button)->button.setMessage(Text.literal(badge(key.ooc()?"場外":"場內",unread(key)))));
+        if(next!=null){next.active=nextUnread()!=null;next.setMessage(Text.literal(badge("下一則未讀",unreadTotal())));}
+        if(report!=null)report.setMessage(Text.literal(ReportScreen.unread>0?"戰報 •":"戰報"));
+    }
     public void renderBackground(DrawContext g,int x,int y,float dt){}
     public void render(DrawContext g,int mx,int my,float dt){
         if(view==null||mc().player==null)return;
@@ -76,10 +89,11 @@ final class ZoneScreen extends Screen {
             var z=list.zones().get(i+page*4);int v=y+29+i*22;
             boolean in=list.here().contains(z.id());
             g.fill(x+2,v,x+152,v+18,z.id().equals(selectedZone)?0xff315249:0xff292c36);
-            g.drawTextWithShadow(textRenderer,textRenderer.trimToWidth((in?"":"區外 · ")+z.name(),145),x+5,v+5,in?Desk.ink:Desk.muted);
+            int missed=unread(z.id(),false)+unread(z.id(),true);
+            String count=in?" · "+list.people(z.id()).size()+" 人"+(missed>0?" · 未讀 "+missed:""):"";
+            g.drawTextWithShadow(textRenderer,textRenderer.trimToWidth((in?"":"區外 · ")+z.name()+count,145),x+5,v+5,in?Desk.ink:Desk.muted);
         }
         g.drawCenteredTextWithShadow(textRenderer,(page+1)+"/"+Math.max(1,(list.zones().size()+3)/4),x+48,y+123,Desk.gold);
-        g.drawTextWithShadow(textRenderer,"區內可讀寫 · 離開清空",x+101,y+123,Desk.muted);
         String status=editing.isEmpty()?list.first()==null?"建立 RP 空間  ·  一格為一個區塊":"第一角 "+list.first().x()+", "+list.first().z()+"  ·  目前所在區塊為第二角":"管理 RP 空間  ·  只有建立者可修改";
         g.drawTextWithShadow(textRenderer,status,x+4,y+145,Desk.gold);
         String hint=list.first()==null?"最多 32 × 32 區塊，重疊時可選台。":"選好對角後，輸入名稱，按「在此建立」。";
@@ -88,9 +102,18 @@ final class ZoneScreen extends Screen {
         super.render(g,mx,my,dt);
         for(int i=0;i<4&&i+page*4<list.zones().size();i++){
             var z=list.zones().get(i+page*4);int v=y+29+i*22;
-            if(mx>=x&&mx<x+152&&my>=v&&my<v+18)g.drawTooltip(textRenderer,java.util.List.of(
-                Text.literal(z.name()+" · "+z.by()),Text.literal(z.dim()+" · "+z.dimensions()),
-                Text.literal("("+z.x()+", "+z.z()+") 至 ("+z.endX()+", "+z.endZ()+")")),mx,my);
+            if(mx>=x&&mx<x+152&&my>=v&&my<v+18){
+                var tip=new java.util.ArrayList<Text>();
+                tip.add(Text.literal(z.name()+" · "+z.by()));tip.add(Text.literal(z.dim()+" · "+z.dimensions()));
+                tip.add(Text.literal("("+z.x()+", "+z.z()+") 至 ("+z.endX()+", "+z.endZ()+")"));
+                tip.add(Text.literal("未讀 · 場內 "+unread(z.id(),false)+" / 場外 "+unread(z.id(),true)));
+                var people=list.people(z.id());if(!people.isEmpty()){
+                    tip.add(Text.literal("目前在場"));
+                    for(String person:people.stream().limit(8).toList())tip.add(Text.literal("• "+person));
+                    if(people.size()>8)tip.add(Text.literal("另有 "+(people.size()-8)+" 人"));
+                }
+                g.drawTooltip(textRenderer,tip,mx,my);
+            }
         }
     }
 }

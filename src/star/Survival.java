@@ -84,9 +84,16 @@ public final class Survival {
     }
     static void summon(ServerPlayerEntity p,Cmd q){
         Actor a=table.actors.get(q.actor());
-        check(gm(p)&&a!=null&&a.npc&&(table.party==null||table.party.controls(p.getUuidAsString(),a))&&!table.secret(a)&&RoleCard.link(RoleCard.held(p,q.index())).equals(a.id),"限 DM 持有已綁定的公開怪物卡");
-        check(!p.isSpectator()&&table.pending==null&&!table.playing.containsValue(a.id),"請先完成裁定或結束扮演");
+        check(q.rev()==table.rev,"角色資料已變更，請再試一次");
+        check(Summons.controls(a,p.getUuidAsString(),gm(p))&&(table.party==null||table.party.controls(p.getUuidAsString(),a))&&!table.secret(a)&&RoleCard.link(RoleCard.held(p,q.index())).equals(a.id),"請手持自己的夥伴卡，其他怪物需要 DM 手冊與授權");
+        check(p.isAlive()&&!p.isSpectator()&&table.pending==null&&!table.playing.containsValue(a.id),"請先完成裁定或結束扮演");
         check(!table.order.contains(a.id),"參戰怪物請用城主手冊的移動，不能直接移位");
+        boolean fresh=a.body.isEmpty();
+        place(p,a);table.history.clear();
+        table.fresh.clear();table.info((fresh?"召喚 ":"移動 ")+a.name);
+        table.rev++;dirty=true;locate(p.getServer());record(p);sync(p.getServer());
+    }
+    static void place(ServerPlayerEntity p,Actor a){
         var world=p.getServerWorld();
         HitResult hit=p.raycast(12,1f,false);
         check(hit.getType()==HitResult.Type.BLOCK,"請對準 12 格內的方塊表面");
@@ -105,10 +112,19 @@ public final class Survival {
         e.refreshPositionAndAngles(target.x,target.y,target.z,p.getYaw()+180,0);
         e.setAiDisabled(true);e.setPersistent();e.setSilent(true);e.setInvulnerable(true);e.setNoGravity(true);
         e.setCustomName(Text.literal(a.name));e.setCustomNameVisible(true);e.addCommandTag(TAG);
-        if(existing==null)check(world.spawnEntity(e),"生成失敗");
-        a.body=e.getUuidAsString();table.history.clear();
-        table.fresh.clear();table.info("DM "+(existing==null?"召喚 ":"移動 ")+a.name);
-        table.rev++;dirty=true;locate(p.getServer());record(p);sync(p.getServer());
+        if(existing==null){
+            // ENTITY_LOAD can run synchronously inside spawnEntity. Publish the
+            // binding first or the orphan cleanup will delete this new mob.
+            String previous=a.body;
+            a.body=e.getUuidAsString();
+            try{
+                check(world.spawnEntity(e)&&!e.isRemoved()&&e.isAlive(),"生成失敗，請確認落點後重試");
+            }catch(RuntimeException failure){
+                a.body=previous;
+                if(!e.isRemoved())e.discard();
+                throw failure;
+            }
+        }
     }
     static Actor combatant(String user){
         for(Actor a:table.actors.values())if(user.equals(a.pilot)&&

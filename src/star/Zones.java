@@ -3,9 +3,10 @@ package star;
 import java.util.*;
 import static star.Table.*;
 
-/** A region spans complete X/Z chunks, inclusive. No chat history is saved in a campaign. */
+/** A region spans complete X/Z chunks, inclusive. Recent speech is memory-only and is never saved in a campaign. */
 final class Zones {
-    static final int SIDE=32, PER_USER=12, MAX=256;
+    static final int SIDE=32, PER_USER=12, MAX=256, RECENT=20;
+    static final long RECENT_MS=30*60*1000L;
     record Cell(String dim,int x,int z){
         static Cell of(String dim,int bx,int bz){return new Cell(dim,Math.floorDiv(bx,16),Math.floorDiv(bz,16));}
     }
@@ -51,7 +52,13 @@ final class Zones {
         return new String[]{"正前","右前","右側","右後","後方","左後","左側","左前"}[Math.floorMod(n,8)];
     }
     record Request(String op,String id,String text,Cell pos,Cell first){}
-    record ListView(List<Zone> zones,Set<String> here,Cell first){}
+    record Member(String account,String character){
+        String label(){return character==null||character.isBlank()?account:character+" ("+account+")";}
+    }
+    record ListView(List<Zone> zones,Set<String> here,Cell first,Map<String,List<String>> members){
+        ListView(List<Zone> zones,Set<String> here,Cell first){this(zones,here,first,Map.of());}
+        List<String> people(String id){return members==null?List.of():members.getOrDefault(id,List.of());}
+    }
     /** Explicit in/out of character commands also stay in the selected region. */
     record Post(boolean side,String body){}
     static Post parse(String raw,boolean side){
@@ -63,6 +70,24 @@ final class Zones {
     record Message(String zone,boolean ooc,String text,boolean die){
         Message(String id,boolean side,String text){this(id,side,text,false);}
     }
+    record Channel(String zone,boolean ooc){}
+    static Channel nextUnread(ListView view,Map<Channel,Integer> unread,Channel current){
+        var channels=new ArrayList<Channel>();
+        for(var zone:view.zones())if(view.here().contains(zone.id()))
+            for(boolean side:new boolean[]{false,true})channels.add(new Channel(zone.id(),side));
+        int start=channels.indexOf(current);
+        for(int step=1;step<=channels.size();step++){
+            var channel=channels.get(Math.floorMod(start+step,channels.size()));
+            if(unread.getOrDefault(channel,0)>0)return channel;
+        }
+        return null;
+    }
+    /** Client unread counters are deliberately bounded so a noisy room cannot overflow or dominate the HUD. */
+    static int bumpUnread(int count){return Math.min(99,Math.max(0,count)+1);}
+    static int totalUnread(Collection<Integer> counts){
+        int total=0;for(Integer count:counts)if(count!=null)total=Math.min(999,total+Math.max(0,count));return total;
+    }
+    record Recent(String sender,Cell origin,Message message,long time){}
     /** A physical die belongs to the page and location where the server accepted the throw. */
     record ThrowRoom(String id,boolean side,Cell origin){
         boolean reaches(Zones zones,Party party,String who,String other,Cell destination){
@@ -98,6 +123,20 @@ final class Zones {
         return new Message(zone.id(),side,"["+zone.name()+" · "+(side?"場外":"場內")+" · 骰] "+result,true);
     }
     Map<String,Zone> all=new LinkedHashMap<>();
+    transient Map<Channel,ArrayDeque<Recent>> speech;
+    Map<Channel,ArrayDeque<Recent>> speech(){return speech==null?(speech=new HashMap<>()):speech;}
+    void remember(String sender,Cell origin,Message message,long now){
+        if(message.die())return;
+        var lines=speech().computeIfAbsent(new Channel(message.zone(),message.ooc()),k->new ArrayDeque<>());
+        lines.addLast(new Recent(sender,origin,message,now));
+        while(lines.size()>RECENT)lines.removeFirst();
+    }
+    List<Message> recent(String id,boolean side,Cell destination,String recipient,Party party,long now){
+        var zone=get(id);var lines=speech().get(new Channel(id,side));
+        if(lines==null)return List.of();
+        while(!lines.isEmpty()&&now-lines.getFirst().time()>RECENT_MS)lines.removeFirst();
+        return lines.stream().filter(line->zone.hears(line.origin(),line.sender(),destination,recipient,party)).map(Recent::message).toList();
+    }
     static Zone rectangle(String id,String owner,String by,String name,Cell a,Cell b){
         check(a!=null&&b!=null&&a.dim!=null&&a.dim.equals(b.dim),"請在同一維度標記兩角");
         check(Math.abs((long)a.x-b.x)<SIDE&&Math.abs((long)a.z-b.z)<SIDE,"每邊最多 32 個區塊");
@@ -118,7 +157,7 @@ final class Zones {
     }
     void edit(String user,String id,String name,boolean remove){
         var r=get(id);check(r.owner.equals(user),"只有建立者可管理RP 空間");
-        if(remove)all.remove(id);
+        if(remove){all.remove(id);if(speech!=null)speech.keySet().removeIf(k->k.zone().equals(id));}
         else store(new Zone(id,user,r.by,clean(name,18),r.dim,r.x,r.z,r.endX,r.endZ));
     }
     ListView list(String user,Cell p,Cell first){
@@ -130,6 +169,20 @@ final class Zones {
         }
         shown.sort(Comparator.comparing((Zone z)->!here.contains(z.id)).thenComparingInt(Zone::area));
         return new ListView(shown,here,first);
+    }
+    static ListView presence(ListView base,String viewer,Map<String,Cell> positions,Map<String,Member> users,Party party){
+        var members=new LinkedHashMap<String,List<String>>();
+        for(var zone:base.zones())if(base.here().contains(zone.id())){
+            var people=new ArrayList<String>();
+            for(var e:users.entrySet()){
+                Cell at=positions.get(e.getKey());
+                if(at!=null&&zone.contains(at)&&(party==null||!party.apart(viewer,e.getKey())))people.add(e.getValue().label());
+            }
+            people.sort(String.CASE_INSENSITIVE_ORDER);
+            if(people.size()>32)people.subList(32,people.size()).clear();
+            members.put(zone.id(),List.copyOf(people));
+        }
+        return new ListView(base.zones(),base.here(),base.first(),members);
     }
     void validate(){
         check(all!=null&&all.size()<=MAX,"RP 空間數量錯誤");

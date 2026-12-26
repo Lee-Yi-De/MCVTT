@@ -121,7 +121,7 @@ final class Route {
         validate(t,u,a,path,actual,false);
     }
     static void validate(Table t,User u,Actor a,List<Spot> path,Spot actual,boolean flying){
-        check(u.gm()&&t.party.controls(u.id(),a)&&a.npc&&!t.secret(a)&&!a.body.isEmpty(),"只能指揮自己召喚的怪物");
+        check(Summons.controls(a,u.id(),u.gm())&&t.party.controls(u.id(),a)&&!t.secret(a)&&!a.body.isEmpty(),"只能指揮自己召喚的怪物");
         check(t.pending==null&&path!=null&&!path.isEmpty()&&actual.equals(path.getFirst())&&actual.dim().equals(u.dim()),"怪物位置已改變或等待裁定");
         check(!flying||a.fly>0,"這隻怪物沒有飛行速度");
         double d=cost(path);

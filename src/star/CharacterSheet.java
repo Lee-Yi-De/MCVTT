@@ -52,7 +52,7 @@ final class CharacterSheet {
         for(int j=0;j<45;j++)fill(5,4+j,w-10,1,0xff45141e+j*0x010000+(j/4)*0x000001);
         for(int j=0;j<44;j++)fill(7+j*2,4+j,36,1,0xff47151e);
         fill(5,49,w-10,2,brass);fill(5,4,2,45,brass);
-        int t=w>420?138:89;
+        int t=w>=420?147:89;
         label("MCVTT    /    "+title,15,12,w-t-22,0xffffeac3);
         label(subtitle,15,29,w-t-22,0xffeed8c2);
         key("×",w-27,9,17,false,d::close);
@@ -107,50 +107,63 @@ final class CharacterSheet {
         key("儲存",w-41,185,35,true,d.enter);
     }
     final Actor empty=Adventure.blank("","");
+    void backBlank(){
+        if(tab==-1)tab=-2;
+        else{tab=0;d.focusInput();}
+        d.offset=0;
+    }
     void blankPage(){
         a=empty;
-        header("玩家角色","空白卡   /   命名後即可逐欄填寫");
-        int left=10,l=max(84,min(156,w/4)),right=left+l+6,rw=w-right-10;
-        int end=h-48;
+        int area=min(372,w-32),left=(w-area)/2,top=59+max(0,(h-240)/2);
+        header("空白角色卡",tab<0?"其他建角方式":"先取名字，其他資料可以稍後再填");
         if(tab==-1){
             var list=view.actors.stream().filter(b->view.can(b)&&!view.obscured(b)).toList();
-            key("‹ 返回",12,58,48,false,()->tab=0);
-            label(list.isEmpty()?"尚無可綁定的角色":"點選角色綁定空白卡",65,62,w-80,red);
-            int per=max(1,(end-98)/18),last=d.limit(per,list.size());
+            key("‹ 返回",12,58,48,false,this::backBlank);
+            label(list.isEmpty()?"尚無可綁定的角色":"點角色，把空白卡綁定到原角色",65,62,w-80,red);
+            int per=max(1,(h-123)/18),last=d.limit(per,list.size());
             for(int i=d.offset;i<last;i++){
                 Actor b=list.get(i);
                 key(b.title(),12,79+(i-d.offset)*18,w-24,false,()->{d.choose(b);d.emit("cardLink",d.folio.hand,"","",0,0);});
             }
-            if(list.size()>per)d.pager(12,end-17,w-24,per,list.size());return;
+            if(list.size()>per)d.pager(12,h-39,w-24,per,list.size());
+            d.hint="綁定後，多張卡片會同步同一名角色。";return;
         }
-        fill(10,54,l,end-54,coal);
-        int pic=max(24,min(92,end-165));
-        paper(left+(l-pic)/2,58,pic,pic);
-        d.g.drawItem(d.folio.stack(),left+l/2-8,58+pic/2-8);
-        center("AC 10   ·   0 呎",left,64+pic,l,light);
-        center("HP 0 / 0",left,79+pic,l,light);
-        key("綁定舊角色",13,end-72,l-6,false,()->{tab=-1;d.offset=0;});
-        key("5etools",13,end-54,l-6,false,()->creation.open(0));
-        key("匯入 FVTT",13,end-36,l-6,false,()->d.go(4));
-        key("讀取草稿",13,end-18,l-6,false,creation::load);
-        int cell=rw/6;
-        for(int i=0;i<6;i++){
-            int xx=right+i*cell;
-            paper(xx,54,cell-2,37);
-            center(AB[i],xx,57,cell-2,sub);center("+0",xx,68,cell-2,red);center("10",xx,79,cell-2,dark);
+        if(tab==-2){
+            key("‹ 回到命名",left,top,82,false,this::backBlank);
+            String[] labels={"5etools","匯入 FVTT","讀取草稿","綁定舊角色","繪製角卡"};
+            String[] tips={"從書庫逐步選職業、物品與法術","載入匯出的角色資料","繼續上次儲存的本機建角草稿","讓這張卡同步既有的角色","設計這張實體卡片的圖案"};
+            Runnable[] actions={()->creation.open(0),()->d.go(4),creation::load,()->{tab=-1;d.offset=0;},d.folio.paint::start};
+            for(int i=0;i<labels.length;i++){
+                int yy=top+25+i*25;
+                key(labels[i],left,yy,86,false,actions[i]);
+                label(tips[i],left+94,yy+4,area-94,dark);
+            }
+            d.hint="也可以先命名，之後再從書庫加入項目。";return;
         }
-        int col=rw/2;paper(right,95,col-2,end-95);paper(right+col,95,col,end-95);
-        center("技能",right,100,col,red);center("豁免",right+col,100,col,red);
-        int per=max(1,(end-115)/13);
-        for(int i=d.offset;i<d.limit(per,18);i++)label("○ "+SK[i]+"    +0",right+5,114+13*(i-d.offset),col-9,dark);
-        for(int i=0;i<6;i++)center(AB[i]+" +0",right+col+i%2*col/2,114+i/2*14,col/2,dark);
-        if(end>174)center("熟練  —   抗性  —",right+col,162,col,sub);
-        if(end>196)key("繪製角卡",right+col+4,181,col-8,false,d.folio.paint::start);
-        fill(5,h-45,w-10,39,coal);
-        d.input("輸入姓名，按 Enter 建卡","建立空白卡",()->{
-            String name=d.field.getText().strip();if(name.isBlank()){tell("請先為角色命名");return;}
+        paper(left,top,area,62);
+        d.g.drawItem(d.folio.stack(),left+10,top+9);
+        label("角色姓名",left+33,top+13,area-45,red);
+        d.field.setMaxLength(24);d.field.setX(left+11);d.field.setY(top+33);
+        d.field.setWidth(area-101);d.field.setHeight(18);
+        d.field.setPlaceholder(Text.literal("輸入名字，按 Enter"));
+        d.enter=()->{
+            String name=d.field.getText().strip();
+            if(name.isBlank()){tell("請先為角色命名");d.focusInput();return;}
             d.emit("cardCreate",d.folio.hand,name,"",0,0);
+        };
+        key("建立角色",left+area-83,top+34,72,true,d.enter);
+        for(int i=0;i<6;i++){
+            int xx=left+i*area/6,cell=left+(i+1)*area/6-xx;
+            fill(xx,top+71,cell-1,31,panel);
+            center(AB[i],xx,top+76,cell,sub);
+            center("10",xx,top+89,cell,dark);
+        }
+        label("初始能力皆為 10，開卡後點「編輯」即可修改。",left,top+111,area,sub);
+        key("更多建角方式",left,top+134,97,false,()->{
+            d.resetField();d.setFocused(null);tab=-2;d.offset=0;
         });
+        label("匯入、讀草稿或綁定舊角色",left+104,top+138,area-104,sub);
+        d.hint="名字最多 24 字，建立後點「扮演角色」。";
     }
     void draw(){
         palette();d.folio.inspect();
@@ -166,6 +179,7 @@ final class CharacterSheet {
         if(!a.id.equals(forId)){forId=a.id;change(0);editing=false;}
         boolean own=view.can(a);
         String lore=own&&!a.bio.isBlank()?a.bio:SIZES[a.stature+2]+"   ·   "+view.players.getOrDefault(a.owner,"DM");
+        if(own&&!editing&&!a.profession.isEmpty())lore=Profession.describe(a)+"   ·   "+lore;
         header(a.title(),lore);
         if(editing&&own){
             hit(10,6,w-171,18,()->point("name",0,a.name,10,6,w-178));
@@ -180,8 +194,11 @@ final class CharacterSheet {
             center(editing?"完成":"編輯",start+(editing?1:14),13,size-15,light);
             hit(start,9,size,16,()->{dragSwitch=true;editing=!editing;change(0);});
             if(w>=420&&!a.npc)key(active?"恢復本人":"扮演",w-96-size,9,60,active,()->play(active));
-            label("LV "+a.level,w-65,31,50,0xffffd986);
-            if(editing)hit(w-65,27,50,16,()->point("level",0,""+a.level,w-65,27,50));
+            if(!a.npc)key("職業 Lv."+a.level,w-92,27,82,true,()->mc().setScreen(new ProfessionScreen(d,a)));
+            else{
+                label("LV "+a.level,w-65,31,50,0xffffd986);
+                if(editing)hit(w-65,27,50,16,()->point("level",0,""+a.level,w-65,27,50));
+            }
             if(w>=420)key(prefs.darkPaper?"淺色":"深色",w-154,27,57,false,()->{prefs.darkPaper=!prefs.darkPaper;savePrefs();});
         }
         L=max(89,min(170,(w-46)*28/100));x=L+15;wide=w-x-46;
@@ -236,7 +253,7 @@ final class CharacterSheet {
                 key("立繪",15+(L-8)/2,end-36,(L-8)/2,false,()->{d.folio.side=a.layout;d.go(10);});
             }
             if(end-y>=46&&editing)key("繪製角卡",13,end-18,L-6,true,d.folio.paint::start);
-            else if(end-y>=46&&a.npc&&bound()&&view.gm){
+            else if(end-y>=46&&bound()&&Summons.controls(a,view.me,view.gm)){
                 if(a.body.isEmpty()&&!view.order.contains(a.id))key("召喚至準星",13,end-18,L-6,true,()->{d.doIt("summon",d.folio.hand);d.close();});
                 else key("指揮怪物",13,end-18,L-6,true,()->QuickActions.open(a));
             }
@@ -350,7 +367,8 @@ final class CharacterSheet {
         if(view.busy){tell("請先完成本次結算");return;}
         var f=a.actions.get(i);
         if(f.unprepared()){tell("此法術尚未準備，請到法術頁按準備");return;}
-        if(!Casting.ready(a,f)){tell("次數或法術位不足");return;}
+        if(!Casting.ready(a,f)){tell("次數或法術位不足，戰鬥外可按 B → 長休");return;}
+        if(!a.npc&&Summons.recognizes(f)){mc().setScreen(new SummonScreen(mc().currentScreen,a,i));return;}
         var pos=near.spots().get(a.id);
         if(pos==null){tell(a.npc?"請先用怪物卡 Shift＋右鍵召喚":"請先按「扮演角色」");return;}
         if(f.shape==5)RollDialog.cast(a.id,i,pos,List.of(a.id));
@@ -358,14 +376,15 @@ final class CharacterSheet {
     }
     void slotPage(){
         key("‹ 回法術",x,87,58,false,()->change(3));
-        label("點選各環調整剩餘與上限",x+62,91,wide-62,red);
+        boolean editable=editing||view.gm;
+        label(editable?"點選各環調整剩餘與上限":"各環剩餘／上限",x+62,91,wide-62,red);
         int unit=wide/3;
         for(int i=0;i<9;i++){
             int k=i+1;
             key(k+"環 "+a.slots[k]+"/"+a.cap[k],x+(i%3)*unit,107+(i/3)*19,unit-2,a.slots[k]>0,
-                ()->point("slot",k,a.slots[k]+" "+a.cap[k],x+(k-1)%3*unit,107+(k-1)/3*19,unit-2));
+                ()->{if(editable)point("slot",k,a.slots[k]+" "+a.cap[k],x+(k-1)%3*unit,107+(k-1)/3*19,unit-2);else tell("開啟角卡編輯後，可在調環位手填剩餘與上限");});
         }
-        if(form.isEmpty())paragraph("例如填 1 3，代表此環剩下 1 格、上限 3 格。",x,169,wide,h-22);
+        if(form.isEmpty())paragraph(editable?"例如填 1 3，表示剩 1 格、上限 3 格。修改上限會切換成手填。":"選「職業 Lv」可依等級自動計算。開啟編輯可手動調整。",x,169,wide,h-22);
     }
     void preparePage(int end){
         key("‹ 法術",x,87,43,false,()->change(3));
@@ -406,8 +425,9 @@ final class CharacterSheet {
         int top=107;
         if(tab==3&&end>=190){
             String slots="";for(int j=1;j<=9;j++)if(a.cap[j]>0)slots+=j+"環 "+a.slots[j]+"/"+a.cap[j]+"   ";
-            if(view.gm||editing)key("調環位",x,106,49,false,()->{change(3);editingSlots=true;});
-            int pad=view.gm||editing?52:0;
+            key(view.gm||editing?"調環位":"法術位",x,106,49,false,()->{change(3);editingSlots=true;});
+            int pad=52;
+            if(view.can(a)&&(!a.npc||view.gm)){key("長休",x+pad,106,36,false,()->QuickActions.rest(d,a));pad+=38;}
             label(editing?"點項目編輯":slots.isEmpty()?"尚無法術位":slots,x+pad,110,wide-pad,red);top+=18;
         }
         var ids=new ArrayList<Integer>();
@@ -458,7 +478,7 @@ final class CharacterSheet {
             label("專注中 · "+a.focusName(),x,164,wide,red);
         }else if(d.confirm.equals("dropFocus"))d.confirm="";
         paragraph("抗性 "+a.res+"   免疫 "+a.immune+"   易傷 "+a.weak,x,a.has("專注")?179:166,wide,end-20);
-        if(view.gm&&end>191)key(d.confirm.equals("rest")?"確認長休":"長休",x,end-17,wide,false,()->{if(d.confirm.equals("rest")){d.doIt("rest");d.confirm="";}else d.confirm="rest";});
+        if(view.can(a)&&(!a.npc||view.gm)&&end>191)key("長休",x,end-17,wide,false,()->QuickActions.rest(d,a));
     }
     void biography(int end){
         key("編輯介紹",x,89,wide/2-1,false,()->begin("cardIntro",0,"公開介紹（最多 160 字）",a.intro));

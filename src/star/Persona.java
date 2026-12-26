@@ -65,7 +65,7 @@ public final class Persona {
                 check(!p.isSpectator()&&p.isAlive(),"請在可行動時扮演");
                 String held;
                 if(q.op().equals("playPack")){
-                    check(a.owner.equals(id)&&!a.npc&&p.getInventory().contains(stack->a.id.equals(RoleCard.link(stack))),"請將自己的實體角卡放在背包");
+                    check(a.owner.equals(id)&&!a.npc&&CardAlbum.carries(p.getInventory(),a.id),"請將自己的角卡放在背包或角卡冊");
                     held=a.id;
                 }else held=RoleCard.link(RoleCard.held(p,q.index()));
                 check(fits(p,factor(a.stature)),"空間不夠，請到開闊處再扮演");
@@ -92,7 +92,7 @@ public final class Persona {
         if(!was&&!delayed.contains(id))return false;
         Actor a=table.role(id,gm(p));
         if(was&&(a==null||!p.isAlive()||p.isSpectator()||
-            inventory&&Survival.combatant(id)==null&&!p.getInventory().contains(s->a.id.equals(RoleCard.link(s))))){
+            inventory&&Survival.combatant(id)==null&&!CardAlbum.carries(p.getInventory(),a.id))){
             table.leave(id);scale(p,1);send(p,"E角色或角卡已不可用，結束扮演");return true;
         }
         scale(p,a==null?1:factor(a.stature));return false;

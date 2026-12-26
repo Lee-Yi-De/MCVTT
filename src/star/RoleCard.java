@@ -67,6 +67,7 @@ final class RoleCard extends Item {
         lines.add(Text.literal(k.isEmpty()?"空白 · 可綁定自己的角色":visibleName.apply(k).isEmpty()?"已綁定 · 目前不可見":"已綁定 · 副本同步更新").formatted(Formatting.AQUA));
         lines.add(Text.literal("右鍵 開卡   怪物卡 Shift＋右鍵 召喚").formatted(Formatting.GOLD));
         lines.add(Text.literal("加一張紙合成副本，原卡保留").formatted(Formatting.GRAY));
+        lines.add(Text.literal("收進角卡冊可防死亡掉落 · 書＋皮革").formatted(Formatting.GREEN));
     }
     static void issue(ServerPlayerEntity p,Table t,boolean automatic,String actor){
         String uid=p.getUuidAsString();
@@ -74,9 +75,10 @@ final class RoleCard extends Item {
         var inv=p.getInventory();
         for(int i=0;i<inv.size();i++){
             ItemStack stack=inv.getStack(i);
-            if(stack.isOf(ITEM)&&(automatic||link(stack).equals(actor))){
+            boolean stored=automatic?CardAlbum.hasCards(stack):CardAlbum.contains(stack,actor);
+            if(stored||stack.isOf(ITEM)&&(automatic||link(stack).equals(actor))){
                 if(t.cardRecipients.add(uid))Host.dirty=true;
-                if(!automatic)Host.send(p,"E已有相同的卡 · 請查看背包或副手");
+                if(!automatic)Host.send(p,stored?"E這張卡已在角卡冊裡，手持冊子按右鍵查看":"E已有相同的卡 · 請查看背包或副手");
                 return;
             }
         }

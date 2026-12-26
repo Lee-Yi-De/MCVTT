@@ -17,7 +17,7 @@ public final class ZoneChat {
     static boolean ooc;
     record Key(String id,boolean ooc){}
     static final Map<Key,ChatHud> histories=new HashMap<>();
-    static final Set<Key> unread=new HashSet<>();
+    static final Map<Key,Integer> unread=new HashMap<>();
     static void clear(){list=new ListView(List.of(),Set.of(),null);histories.clear();unread.clear();ReportScreen.unread=0;draftName="";selectedZone="";ooc=false;}
     static Cell cell(){
         var p=mc().player;
@@ -58,22 +58,32 @@ public final class ZoneChat {
         if(active())hud(current()).resetScroll();
     }
     static void refresh(ListView data){
-        var prev=list;list=data;if(list.first()==null)draftName="";
+        var prev=list;boolean layout=!prev.zones().equals(data.zones())||!prev.here().equals(data.here())||!java.util.Objects.equals(prev.first(),data.first());
+        list=data;if(list.first()==null)draftName="";
         histories.keySet().removeIf(k->!data.here().contains(k.id()));
-        unread.removeIf(k->!data.here().contains(k.id()));
+        unread.keySet().removeIf(k->!data.here().contains(k.id()));
         if(active()&&prev.here().contains(selectedZone)&&!data.here().contains(selectedZone))
             notice("已離開 RP 空間 · 暫停發言，按 T 切換頻道");
         else for(var z:data.zones())if(data.here().contains(z.id())&&!prev.here().contains(z.id())){
             notice("進入 "+z.name()+" · 按 T 選場內或場外");break;
         }
-        if(mc().currentScreen instanceof ZoneScreen s)s.rebuild();
+        if(layout&&mc().currentScreen instanceof ZoneScreen s)s.rebuild();
     }
     static void receive(Message msg){
         if(!list.here().contains(msg.zone()))return;
         var k=new Key(msg.zone(),msg.ooc());
         hud(k).addMessage(Text.literal(msg.text()).withColor(msg.die()?0xffffd080:msg.ooc()?0xffbfcef0:0xff89ecd0));
-        if(!k.equals(current()))unread.add(k);
+        if(!k.equals(current()))unread.compute(k,(key,count)->bumpUnread(count==null?0:count));
     }
+    static int unread(Key key){return unread.getOrDefault(key,0);}
+    static int unread(String id,boolean side){return unread(new Key(id,side));}
+    static int unreadTotal(){return totalUnread(unread.values());}
+    static Channel nextUnread(){
+        var counts=new HashMap<Channel,Integer>();
+        unread.forEach((key,count)->counts.put(new Channel(key.id(),key.ooc()),count));
+        return Zones.nextUnread(list,counts,new Channel(selectedZone,ooc));
+    }
+    static String badge(String label,int count){return count<=0?label:label+" "+(count>99?"99+":count);}
     static void request(String op,String id,String text){
         send("Z"+Table.G.toJson(new Request(op,id,text,cell(),list.first())));
     }
@@ -110,9 +120,11 @@ public final class ZoneChat {
             var a=list.first();var b=cell();
             label=a.dim().equals(b.dim())?"框選 "+(Math.abs(a.x()-b.x())+1)+" × "+(Math.abs(a.z()-b.z())+1)+" 區塊 · T → RP 空間":"選角維度不同 · T → RP 空間";
         }else if(active())label=inside()?zone().name()+" · "+(ooc?"場外":"場內"):"已離開 RP 空間 · 發言暫停";
-        else if(!unread.isEmpty())label="RP 空間有新訊息 · T → RP 空間";
+        else if(!unread.isEmpty())label="RP 空間 "+unreadTotal()+" 則未讀 · T → RP 空間";
+        if(active()&&!unread.isEmpty())label+=" · 未讀 "+unreadTotal();
         if(active()&&ReportScreen.unread>0)label+=" · 戰報 "+ReportScreen.unread;
         if(label.isEmpty()||mc().currentScreen!=null&&!(mc().currentScreen instanceof ChatScreen))return;
+        label=mc().textRenderer.trimToWidth(label,g.getScaledWindowWidth()-16);
         int x=g.getScaledWindowWidth()-mc().textRenderer.getWidth(label)-8;
         g.fill(x-4,27,g.getScaledWindowWidth()-4,42,0xdd281e29);
         g.drawTextWithShadow(mc().textRenderer,label,x,30,Desk.gold);

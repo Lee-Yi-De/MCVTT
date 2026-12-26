@@ -9,16 +9,38 @@ import static star.Zones.*;
 
 final class ZoneServer {
     static final Map<String,Cell> anchors=new HashMap<>(),last=new HashMap<>();
-    static void clear(){anchors.clear();last.clear();}
-    static void leave(String id){anchors.remove(id);last.remove(id);}
+    static final Map<String,String> sent=new HashMap<>();
+    static final Map<String,Set<String>> joined=new HashMap<>();
+    static void clear(){anchors.clear();last.clear();joined.clear();sent.clear();}
+    static void leave(String id){anchors.remove(id);last.remove(id);joined.remove(id);sent.remove(id);}
     static Cell pos(ServerPlayerEntity p){return Cell.of(dim(p),p.getBlockX(),p.getBlockZ());}
     static void update(MinecraftServer s){
         for(var p:s.getPlayerManager().getPlayerList()){
             if(!ServerPlayNetworking.canSend(p,Wire.ID))continue;
             var id=p.getUuidAsString();Cell c=pos(p);
-            if(c.equals(last.put(id,c)))continue;
-            send(p,"Z"+G.toJson(table.zones.list(id,c,anchors.get(id))));
+            var view=view(s,id,c);String state=G.toJson(view);
+            boolean moved=!c.equals(last.put(id,c));
+            if(!moved&&state.equals(sent.get(id)))continue;
+            refresh(p,id,c,view,state);
         }
+    }
+    static ListView view(MinecraftServer server,String id,Cell c){
+        var positions=new LinkedHashMap<String,Cell>();var users=new LinkedHashMap<String,Member>();
+        for(var p:server.getPlayerManager().getPlayerList())if(ServerPlayNetworking.canSend(p,Wire.ID)){
+            String other=p.getUuidAsString();positions.put(other,pos(p));Actor role=table.role(other,false);
+            users.put(other,new Member(p.getGameProfile().getName(),role==null?"":role.title()));
+        }
+        return Zones.presence(table.zones.list(id,c,anchors.get(id)),id,positions,users,table.party);
+    }
+    static void refresh(ServerPlayerEntity p,String id,Cell c,ListView view,String state){
+        send(p,"Z"+G.toJson(view));
+        sent.put(id,state);
+        var before=joined.getOrDefault(id,Set.of());
+        for(String room:view.here())if(!before.contains(room)){
+            for(boolean side:new boolean[]{false,true})for(Message message:table.zones.recent(room,side,c,id,table.party,System.currentTimeMillis()))
+                send(p,"J"+G.toJson(message));
+        }
+        joined.put(id,new HashSet<>(view.here()));
     }
     static void handle(ServerPlayerEntity p,String json){
         String who=p.getUuidAsString(),by=p.getGameProfile().getName();Cell c=pos(p);
@@ -39,6 +61,7 @@ final class ZoneServer {
                         msg=new Message(z.id(),ooc,"["+z.name()+" · "+(ooc?"場外":"場內")+"] "+speaker+"  "+clean(q.text(),240));
                     }
                     deliver(server,who,c,msg);
+                    zones.remember(who,c,msg,System.currentTimeMillis());
                     return;
                 }
                 case "mark" -> {check(c.equals(q.pos()),"位置改變，請重新選角");anchors.put(who,c);}
@@ -72,11 +95,11 @@ final class ZoneServer {
             String id=other.getUuidAsString();Cell target=pos(other);
             if(!ServerPlayNetworking.canSend(other,Wire.ID)||!z.hears(origin,who,target,id,table.party))continue;
             if(!target.equals(last.get(id))){
-                send(other,"Z"+G.toJson(zones.list(id,target,anchors.get(id))));
                 last.put(id,target);
+                var view=view(server,id,target);refresh(other,id,target,view,G.toJson(view));
             }
             send(other,packet);
         }
     }
-    static void changed(MinecraftServer s){dirty=true;last.clear();update(s);}
+    static void changed(MinecraftServer s){dirty=true;last.clear();sent.clear();update(s);}
 }

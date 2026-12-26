@@ -17,7 +17,7 @@ import static star.Table.*;
 
 public final class Host implements ModInitializer {
     public record Wire(String data) implements CustomPayload {
-        static final Id<Wire> ID=new Id<>(Identifier.of("startable","board_v18"));
+        static final Id<Wire> ID=new Id<>(Identifier.of("startable","board_v23"));
         static final PacketCodec<RegistryByteBuf,Wire> CODEC=PacketCodec.ofStatic(
             (b,w)->b.writeByteArray(w.data.getBytes(StandardCharsets.UTF_8)),
             b->new Wire(new String(b.readByteArray(850000),StandardCharsets.UTF_8)));
@@ -126,6 +126,7 @@ public final class Host implements ModInitializer {
                 cmd=G.fromJson(data,Cmd.class);
                 check(!"portraitPut".equals(cmd.op()),"請使用立繪上傳介面");
             }
+            if("album".equals(cmd.op())){CardAlbum.handle(p,cmd);return;}
             if(Set.of("trustDM","inviteDM","declineDM","blockDM","unblockDM","revokeDM").contains(cmd.op())){
                 check(cmd.rev()==table.rev,"戰局已變更，請重新確認");
                 table.party.change(table,u,cmd.op(),cmd.arg());
@@ -140,6 +141,11 @@ public final class Host implements ModInitializer {
             if(March.conflicts(u,cmd)&&!("opportunity".equals(cmd.op())&&Opportunity.waiting(table)))
                 throw new IllegalArgumentException("怪物移動中，請稍候");
             if("summon".equals(cmd.op())){Survival.summon(p,cmd);return;}
+            if("companion".equals(cmd.op())){
+                check(p.isAlive()&&!p.isSpectator(),"請以存活角色施法");
+                var ally=Summons.cast(table,u,cmd,a->Survival.place(p,a));
+                dirty=true;Survival.locate(s);record(p);sync(s);send(p,"E已召喚 "+ally.name+" · B → 召喚物可指揮");return;
+            }
             if("throw".equals(cmd.op())){
                 var item=Die.ITEMS.get(cmd.index());
                 check(item!=null&&!p.isSpectator()&&p.isAlive()&&(p.getMainHandStack().isOf(item)||p.getOffHandStack().isOf(item)),"請持有對應的骰子");
@@ -171,7 +177,7 @@ public final class Host implements ModInitializer {
                 var actor=table.actors.get(cmd.actor());
                 check(actor!=null&&(u.gm()||u.id().equals(actor.owner))&&actor.requester.equals(cmd.arg()),"申請已變更");
                 var target=s.getPlayerManager().getPlayer(UUID.fromString(cmd.arg()));
-                check(target!=null&&target.getInventory().contains(stack->RoleCard.link(stack).equals(actor.id)),"申請人需在線且背包中仍持有這張卡");
+                check(target!=null&&CardAlbum.carries(target.getInventory(),actor.id),"申請人需在線且背包或角卡冊中仍持有這張卡");
             }
             if(Set.of("castLive","opportunity","enroll","beginLive").contains(cmd.op()))Survival.locate(s);
             if("start".equals(cmd.op()))throw new IllegalArgumentException("請改由世界頁開始已登記的先攻");
@@ -180,7 +186,7 @@ public final class Host implements ModInitializer {
             var beforeActor=table.actors.get(cmd.actor());
             if("joinCombat".equals(cmd.op())){Survival.locate(s);check(table.live.containsKey(cmd.actor()),"請先扮演或召喚");}
             if("recall".equals(cmd.op())){
-                check(gm(p)&&beforeActor!=null&&!beforeActor.body.isEmpty()&&table.pending==null&&!table.order.contains(cmd.actor()),"請先退出先攻並完成結算");
+                check(cmd.rev()==table.rev&&Summons.controls(beforeActor,id,gm(p))&&!table.secret(beforeActor)&&!beforeActor.body.isEmpty()&&table.pending==null&&!table.order.contains(cmd.actor()),"請先退出先攻並完成結算");
                 var e=Survival.body(s,beforeActor);if(e!=null)e.discard();
                 beforeActor.body="";beforeActor.enrolled=false;table.history.clear();table.rev++;dirty=true;table.fresh.clear();table.info("收回 "+beforeActor.name);record(p);sync(s);return;
             }
@@ -225,9 +231,9 @@ public final class Host implements ModInitializer {
         }catch(IOException e){if(p!=null)send(p,"E事件記錄寫入失敗");}
     }
     public void onInitialize(){
-        RoleCard.register();Die.register();Guide.register();
+        RoleCard.register();Die.register();Guide.register();CardAlbum.register();
         net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents.modifyEntriesEvent(net.minecraft.registry.RegistryKey.of(net.minecraft.registry.RegistryKeys.ITEM_GROUP,Identifier.ofVanilla("tools_and_utilities"))).register(entries->{
-            entries.add(RoleCard.ITEM);entries.add(Guide.PLAYER);entries.add(Guide.DM);
+            entries.add(RoleCard.ITEM);entries.add(CardAlbum.ITEM);entries.add(Guide.PLAYER);entries.add(Guide.DM);
             for(int n:Die.SIDES)entries.add(Die.ITEMS.get(n));
         });
         PayloadTypeRegistry.playC2S().register(Wire.ID,Wire.CODEC);

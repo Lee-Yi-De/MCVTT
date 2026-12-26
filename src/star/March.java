@@ -56,7 +56,7 @@ final class March {
             Entity e=a==null?null:body(s,a);var path=job.cells();
             Spot from=path.getFirst(),to=path.get(1);double d=from.distance(to);
             String stop=null;
-            if(p==null||!gm(p)||a==null||!table.party.controls(p.getUuidAsString(),a)||table.secret(a))stop="指揮權變更";
+            if(p==null||!Summons.controls(a,p.getUuidAsString(),gm(p))||!table.party.controls(p.getUuidAsString(),a)||table.secret(a))stop="指揮權變更";
             else if(e==null||e.getWorld()!=p.getWorld()||!a.body.equals(job.body())||!spot(e).equals(from))stop="位置變更或區塊未載入";
             else if(job.combat()&&a.id.equals(table.current())&&!table.party.held()&&
                 (Opportunity.waiting(table)||table.pending!=null&&table.pending.opportunity))continue;

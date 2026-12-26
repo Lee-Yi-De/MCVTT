@@ -14,15 +14,16 @@ final class QuickActions extends Screen {
     final String id;
     int page;
     long stamp;
+    Intent intent;
     boolean confirm,react;
     QuickActions(Actor a){super(Text.literal("隨身動作"));id=a.id;}
     static void open(Actor a){
         if(view==null){send("?");return;}
         Actor current=view.get(view.turn);
-        if(a==null&&view.gm&&view.can(current)&&current.npc)a=current;
+        if(a==null&&view.can(current)&&Summons.controls(current,view.me,view.gm))a=current;
         if(a==null)a=view.get(view.playing.get(view.me));
         if(a==null&&view.gm)a=view.get(selected);
-        if(!view.can(a)){mc().setScreen(new Desk());tell("先開啟角卡，按「扮演角色」");return;}
+        if(!view.can(a)){mc().setScreen(new StartScreen());tell("先開啟角卡，按「扮演角色」");return;}
         selected=a.id;mc().setScreen(new QuickActions(a));
     }
     static String pin(Actor a,int i){var f=a.actions.get(i);return a.id+"|"+f.name+"|"+CharBuilder.section(f);}
@@ -30,7 +31,8 @@ final class QuickActions extends Screen {
     void button(String label,String tip,int dx,int dy,int w,boolean enabled,Runnable action){
         var name=Text.literal(textRenderer.trimToWidth(label,w-10));
         var b=addDrawableChild(ButtonWidget.builder(name,k->{
-            if(view==null||stamp!=view.rev){close();tell("角色資料已更新，請重新開啟");return;}
+            if(intent==null||!intent.current(view)){confirm=react=false;refresh();tell("角色或戰況已更新，請重新選擇");return;}
+            stamp=view.rev;
             action.run();
         }).dimensions(width/2-138+dx,height/2-101+dy,w,19).build());
         b.active=enabled;b.setTooltip(Tooltip.of(Text.literal(tip)));
@@ -46,20 +48,35 @@ final class QuickActions extends Screen {
     static String blocked(Actor a){
         if(a.enrolled)return "";
         if(!a.conscious())return a.hp<=0?"需要 HP":"無法行動";
-        if(!view.gm&&!a.id.equals(view.playing.get(view.me)))return "尚未扮演";
+        if(!view.gm&&!Summons.owned(a,view.me)&&!a.id.equals(view.playing.get(view.me)))return "尚未扮演";
         if(!near.spots().containsKey(a.id)&&a.body.isEmpty()&&!view.playing.containsValue(a.id))
             return a.npc?"尚未召喚":"尚未扮演";
         return "";
+    }
+    static void rest(Screen parent,Actor a){
+        if(view.busy||view.order.contains(a.id)||a.dead){tell("請先結束戰鬥、完成裁定或復活角色");return;}
+        Intent seen=new Intent(view,a.id,List.of());
+        mc().setScreen(new net.minecraft.client.gui.screen.ConfirmScreen(yes->{
+            if(yes&&seen.current(view))send(G.toJson(new Cmd("rest",view.rev,a.id,0,0,0,0,"","")));
+            else if(yes)tell("角色狀態已改變，請重新確認");
+            mc().setScreen(view==null?null:parent);
+        },Text.literal(a.title()+" 要長休嗎？"),
+        Text.literal("回滿生命、法術位與有環法術次數。清除臨時生命、專注和所有狀態。召喚物需另行收回。"),
+        Text.literal("確認長休"),Text.literal("取消")));
     }
     void refresh(){clearChildren();init();}
     public boolean shouldPause(){return false;}
     public void tick(){
         if(view==null||!view.can(view.get(id)))close();
-        else if(stamp!=view.rev){confirm=react=false;refresh();}
+        else if(stamp!=view.rev){
+            if(intent!=null&&intent.current(view))stamp=view.rev;
+            else {confirm=react=false;refresh();}
+        }
     }
     protected void init(){
         if(view==null||!view.can(view.get(id)))return;
         stamp=view.rev;
+        intent=new Intent(view,id,view.get(view.turn)==null?List.of():List.of(view.turn));
         Actor a=view.get(id);
         boolean turn=id.equals(view.turn),in=view.order.contains(id);
         boolean free=turn&&!view.busy&&a.conscious()&&!a.spent(0)&&!a.has("受束縛")&&(a.speed+a.fly+a.swim+a.climb)>0;
@@ -76,9 +93,10 @@ final class QuickActions extends Screen {
             button(confirm?"確認結束":"結束回合","再按一次確認交棒。",207,49,69,turn&&!view.busy,()->{if(confirm)command("next");else{confirm=true;refresh();}});
         }else{
             react=false;
-            button("技能檢定","開啟角卡總覽，點選技能擲骰。",0,49,88,true,()->sheet(false,false));
-            button("公式擲骰","手動輸入骰式與加減值。",94,49,88,true,()->mc().setScreen(new FormulaScreen(this)));
-            button("編輯角卡","直接在角卡上修改數值。",188,49,88,true,()->sheet(true,false));
+            button("技能檢定","開啟角卡總覽，點選技能擲骰。",0,49,65,true,()->sheet(false,false));
+            button("公式擲骰","手動輸入骰式與加減值。",69,49,65,true,()->mc().setScreen(new FormulaScreen(this)));
+            button("編輯角卡","直接在角卡上修改數值。",138,49,65,true,()->sheet(true,false));
+            button("長休","戰鬥外回滿生命與法術位，清除狀態。",207,49,69,!view.busy&&!a.dead&&(!a.npc||view.gm),()->rest(this,a));
         }
         var list=new ArrayList<Integer>();
         for(boolean star:List.of(true,false))for(int i=0;i<a.actions.size();i++)if(favorite(a,i)==star&&(!react||melee(a.actions.get(i))))list.add(i);
@@ -96,7 +114,7 @@ final class QuickActions extends Screen {
                 continue;
             }
             boolean usable=!view.busy&&(!in||a.conscious()&&(turn||f.cost==2)&&!a.spent(f.cost))&&!f.unprepared()&&Casting.ready(a,f);
-            button((favorite(a,i)?"★ ":"")+f.label(),f.name+" · "+COSTS[f.cost]+" · "+f.dice+f.rider()+"\n"+f.note,
+            button((favorite(a,i)?"★ ":"")+f.label(),f.name+" · "+COSTS[f.cost]+" · "+(Summons.recognizes(f)?"召喚夥伴":f.kind==5?"敘事":f.dice+f.rider())+"\n"+f.note,
                 (j%2)*140,80+j/2*22,136,usable,()->CharacterSheet.useAction(a,i));
         }
         button("‹","上一頁",0,177,26,page>0,()->{page--;confirm=false;refresh();});
@@ -112,8 +130,9 @@ final class QuickActions extends Screen {
                 if(a.enrolled)command("enroll");
                 else mc().setScreen(new RollDialog(null,"enroll",id,0,a.title()+" · 先攻","1d20"+sign(a.mod[1]),null));
             });
-        }else button("世界","查看先攻、主持工具與其他角色。",145,177,76,true,()->mc().setScreen(new Desk()));
-        if(a.npc&&view.gm)button("移動","自動繞路 · 潛行＋B 撤回轉角 · 行進中用手冊點怪物停步"+(a.fly>0?"\n按住 Shift 點移動可飛行":""),225,177,51,!view.busy&&(!in||turn),()->Trail.begin(a));
+        }else button("先攻順序","查看先攻、主持工具與其他角色。",145,177,76,true,()->{Desk d=new Desk();d.battleOnly=true;d.home=this;mc().setScreen(d);d.go(0);});
+        if(Summons.controls(a,view.me,view.gm))button("移動","自動繞路 · 潛行＋B 撤回轉角 · 行進中用手冊點怪物停步"+(a.fly>0?"\n按住 Shift 點移動可飛行":""),225,177,51,!view.busy&&(!in||turn),()->Trail.begin(a));
+        else if(!a.npc&&a.owner.equals(view.me))button("召喚物","召喚、領卡、指揮與收回自己的夥伴。",225,177,51,true,()->mc().setScreen(new SummonScreen(this,a,-1)));
         else button("返回","回到世界",225,177,51,true,this::close);
     }
     void line(DrawContext g,String msg,int y,int color){

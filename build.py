@@ -43,7 +43,7 @@ def package():
     if not named.exists():remap(inter,named,'yarn','intermediary','named')
     modules=[]
     with zipfile.ZipFile(cache/'api.jar') as z:
-        for base in ['api-base','key-binding-api-v1','lifecycle-events-v1','networking-api-v1','rendering-v1','events-interaction-v0','screen-api-v1','item-group-api-v1']:
+        for base in ['api-base','key-binding-api-v1','lifecycle-events-v1','entity-events-v1','networking-api-v1','rendering-v1','events-interaction-v0','screen-api-v1','item-group-api-v1']:
             entry='META-INF/jars/fabric-'+base+'-0.116.1.jar'
             f=cache/('mapped-'+base+'.jar');modules.append(f)
             if not f.exists():
@@ -78,6 +78,6 @@ if __name__=='__main__':
     out=P('build/test')
     gson=next((cache/'lib').glob('gson-*.jar'))
     joml=next((cache/'lib').glob('joml-*.jar'))
-    compile_java(out,[gson,joml],[P('src/star/Opportunity.java'),P('src/star/Intent.java'),P('src/star/Fights.java'),P('src/star/Zones.java'),P('src/star/MonsterStyle.java'),P('src/star/Route.java'),P('src/star/Party.java'),P('src/star/Adventure.java'),P('src/star/ChatRoute.java'),P('src/star/Casting.java'),P('src/star/Formula.java'),P('src/star/Tumble.java'),P('src/star/Table.java'),P('src/star/Artwork.java'),P('src/star/Catalog.java'),P('src/star/SourceBook.java'),P('src/star/Ranges.java'),P('src/star/CharBuilder.java'),P('src/star/Frost.java'),P('src/star/Terrain.java'),P('src/star/Journal.java'),P('src/star/Delta.java'),P('src/star/Storage.java'),*sorted(P('test').rglob('*.java'))])
+    compile_java(out,[gson,joml],[P('src/star/Summons.java'),P('src/star/Profession.java'),P('src/star/ActionForm.java'),P('src/star/Opportunity.java'),P('src/star/Intent.java'),P('src/star/Fights.java'),P('src/star/Zones.java'),P('src/star/MonsterStyle.java'),P('src/star/Route.java'),P('src/star/Party.java'),P('src/star/Adventure.java'),P('src/star/ChatRoute.java'),P('src/star/Casting.java'),P('src/star/Formula.java'),P('src/star/Tumble.java'),P('src/star/Table.java'),P('src/star/Artwork.java'),P('src/star/Catalog.java'),P('src/star/SourceBook.java'),P('src/star/Ranges.java'),P('src/star/CharBuilder.java'),P('src/star/Frost.java'),P('src/star/Terrain.java'),P('src/star/Journal.java'),P('src/star/Delta.java'),P('src/star/Storage.java'),*sorted(P('test').rglob('*.java'))])
     java('-ea','-cp',os.pathsep.join(map(str,[gson,joml,out])),'star.Verify')
     if not testonly:package()

@@ -74,7 +74,8 @@ final class Adventure {
                     default->a.swim=feet/5;
                 }
             }
-            case "level"->a.level=n(value,0,20);
+            case "level"->Profession.level(a,n(value,0,20));
+            case "profession"->Profession.apply(a,value);
             case "casting"->a.casting=n(value,-1,5);
             case "training"->a.training=value.isBlank()?"":clean(value,120);
             case "bio"->a.bio=value.isEmpty()?"":clean(value,160);
@@ -85,7 +86,11 @@ final class Adventure {
                 a.mod[i]=mod;a.scores[i]=num;a.saves[i]+=diff;
                 for(int j=0;j<18;j++)if(ATTR[j]==i)a.skills[j]+=diff;
             }
-            case "slot"->{check(i>=1&&i<=9,"環位錯誤");int[] v=nums(value,2,0,99);check(v[0]<=v[1],"剩餘超過上限");a.slots[i]=v[0];a.cap[i]=v[1];}
+            case "slot"->{
+                check(i>=1&&i<=9,"環位錯誤");int[] v=nums(value,2,0,99);check(v[0]<=v[1],"剩餘超過上限");
+                if(a.cap[i]!=v[1])Profession.manual(a);
+                a.slots[i]=v[0];a.cap[i]=v[1];
+            }
             case "res"->{String type=TYPES[i];if(a.res.remove(type))a.immune.add(type);else if(a.immune.remove(type))a.weak.add(type);else if(!a.weak.remove(type))a.res.add(type);}
             default->throw new IllegalArgumentException("不支援此欄位");
         }

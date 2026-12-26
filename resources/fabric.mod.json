@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "startable",
-  "version": "0.18.0",
+  "version": "0.23.0",
   "name": "MCVTT",
   "description": "Roleplay directly in your Minecraft world. Right-click a character card to begin.",
   "environment": "*",

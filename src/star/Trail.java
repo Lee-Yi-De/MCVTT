@@ -28,7 +28,7 @@ final class Trail {
         fixed=path=List.of(near.spots().get(id));
     }
     boolean valid(){
-        return same()&&mc().player!=null&&view.gm&&!view.busy&&view.can(view.get(id))&&body.equals(view.get(id).body)
+        return same()&&mc().player!=null&&Summons.controls(view.get(id),view.me,view.gm)&&!view.busy&&view.can(view.get(id))&&body.equals(view.get(id).body)
             &&fixed.getFirst().equals(near.spots().get(id))&&(!view.order.contains(id)||view.turn.equals(id));
     }
     Entity entity(){

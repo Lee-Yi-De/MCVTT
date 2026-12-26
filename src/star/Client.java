@@ -35,7 +35,10 @@ public final class Client implements ClientModInitializer {
         if(!stack.isOf(RoleCard.ITEM))return;
         String key=RoleCard.link(stack);
         Actor a=cardDefault(view,key,selected);aim=null;
-        if(quickBoard&&a!=null&&a.npc&&view.gm&&!key.isEmpty()){
+        if(quickBoard&&a!=null&&a.npc&&!key.isEmpty()){
+            if(!view.can(a)||!Summons.controls(a,view.me,view.gm)){
+                tell("這是怪物卡，需要 DM 手冊與權限。自己的法術夥伴請按 B → 召喚物。");return;
+            }
             send(G.toJson(new Cmd("summon",view.rev,a.id,0,0,hand.ordinal(),0,"","")));return;
         }
         if(a!=null)selected=a.id;
@@ -67,7 +70,7 @@ public final class Client implements ClientModInitializer {
         if(mc().player!=null&&!(mc().currentScreen instanceof Desk))mc().player.sendMessage(Text.literal("MCVTT · "+message),false);
     }
     static void send(String data){
-        if(!ClientPlayNetworking.canSend(Host.Wire.ID)){tell("伺服器未啟用相容版 MCVTT，請確認雙方都安裝 0.18.0");return;}
+        if(!ClientPlayNetworking.canSend(Host.Wire.ID)){tell("連線版本不符，請確認雙方都安裝 MCVTT 0.23.0");return;}
         if(data.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>29500){tell("單筆超過 29 KB，請拆分動作");return;}
         ClientPlayNetworking.send(new Host.Wire(data));
     }
@@ -116,7 +119,8 @@ public final class Client implements ClientModInitializer {
             }
             case 'Y' -> near=G.fromJson(body,Survival.Nearby.class);
             case 'T' -> DieRender.receive(body);
-            case 'E' -> {if(mc().currentScreen instanceof SaveDialog box)box.sent=false;tell(body);}
+            case 'M' -> {if(mc().currentScreen instanceof AlbumScreen screen)screen.reply(body,false);else tell(body);}
+            case 'E' -> {if(mc().currentScreen instanceof SaveDialog box)box.sent=false;if(mc().currentScreen instanceof AlbumScreen screen)screen.reply(body,true);else tell(body);}
             case 'P' -> CardArt.receive(body);
             case 'B' -> {
                 Actor b=view==null?null:view.get(body);
@@ -132,7 +136,7 @@ public final class Client implements ClientModInitializer {
             case 'R' -> {
                 if(view!=null&&view.get(body)!=null&&body.equals(view.playing.get(view.me))){
                     selected=body;NativeChat.mode=0;
-                    if(mc().currentScreen instanceof Desk||mc().currentScreen instanceof Handbook)mc().setScreen(null);
+                    if(mc().currentScreen instanceof Desk||mc().currentScreen instanceof Handbook||mc().currentScreen instanceof StartScreen||mc().currentScreen instanceof AlbumScreen)mc().setScreen(null);
                     tell("扮演 "+Wardrobe.display(mc().player.getUuid())+" · F5 看外觀，右鍵角卡可恢復");
                 }
             }
@@ -161,7 +165,7 @@ public final class Client implements ClientModInitializer {
                 MonsterView.index();
                 if(old!=null&&old.playing.containsKey(view.me)&&!view.playing.containsKey(view.me)&&NativeChat.mode==0)NativeChat.mode=1;
                 if(view.party!=null&&(old==null||old.party==null||!old.party.invitations().containsAll(view.party.invitations()))&&!view.party.invitations().isEmpty())
-                    tell("收到 DM 邀請 · 按 V → 我的角色與 DM，選擇同意、拒絕或封鎖");
+                    tell("收到 DM 邀請 · 按 V → DM 與封鎖，選擇同意、拒絕或封鎖");
                 boolean switched=old!=null&&!Objects.equals(old.scene,view.scene);
                 boolean changed=switched||view.get(selected)==null;
                 if(changed)selected=view.actors.stream().filter(a->a.owner.equals(view.me)).findFirst().or(()->view.actors.stream().findFirst()).map(a->a.id).orElse("");
@@ -203,8 +207,14 @@ public final class Client implements ClientModInitializer {
     public static boolean still(){return view!=null&&view.order.contains(near.actor())&&near.frozen();}
     public void onInitializeClient(){
         Die.prompt=n->{if(view!=null&&mc().currentScreen==null)mc().setScreen(new RollDialog(null,"throw","",n,"投擲實體骰","d"+n,null));};
-        Guide.read=pages->mc().setScreen(new net.minecraft.client.gui.screen.ingame.BookScreen(
-            new net.minecraft.client.gui.screen.ingame.BookScreen.Contents(pages.stream().map(t->(Text)Text.literal(t)).toList())));
+        Guide.read=pages->mc().setScreen(new TutorialScreen(mc().currentScreen,pages));
+        CardAlbum.open=hand->{
+            if(mc().currentScreen==null){
+                if(!ClientPlayNetworking.canSend(Host.Wire.ID)){send("?");return;}
+                if(view==null)send("?");
+                mc().setScreen(new AlbumScreen(hand));
+            }
+        };
         try{Options o=G.fromJson(Files.readString(settings()),Options.class);if(o!=null&&o.detail>=0&&o.detail<=2)prefs=o;}catch(Exception ignored){}
         Persona.clientName=Wardrobe::display;loadCards();CardArt.register();DiceTray.register();
         RoleCard.open=(hand,quick)->{
@@ -218,7 +228,7 @@ public final class Client implements ClientModInitializer {
             else if(view!=null&&view.order.contains(near.actor())&&view.get(view.turn)!=null&&mc().currentScreen==null){
                 String line="第 "+view.round+" 輪 · "+view.get(view.turn).title()+" 行動    "+(near.frozen()?(near.canLift()?"可雙擊起飛":"移動暫停"):near.movement()+" 剩 "+near.left()+" 呎")+"    "+quickKey.getBoundKeyLocalizedText().getString()+" 動作";
                 if(view.notice!=null)line=view.notice.responder().isEmpty()?"等待借機攻擊 · 暫停移動 約 "+ReactionDialog.seconds()+" 秒":"借機攻擊 · 按 "+quickKey.getBoundKeyLocalizedText().getString()+" 選擇武器或略過";
-                if(near.pause()>0)line="等待 DM · "+near.pause()+" 秒    V → 我的角色與 DM 可退出";
+                if(near.pause()>0)line="等待 DM · "+near.pause()+" 秒    V → 我的角卡 可退出";
                 int x=g.getScaledWindowWidth()/2;g.fill(x-135,5,x+135,22,0xcf241923);
                 g.drawCenteredTextWithShadow(mc().textRenderer,mc().textRenderer.trimToWidth(line,262),x,10,Desk.gold);
             }});
@@ -230,7 +240,7 @@ public final class Client implements ClientModInitializer {
             CardArt.tick();
             if(c.player!=null){SaveDialog.show(false);ReactionDialog.show(false);}
             if(cardHand!=null&&view!=null&&c.player!=null&&c.currentScreen==null)openCard();
-            if(waiting&&view!=null&&c.currentScreen==null){waiting=false;c.setScreen(new Desk());}
+            if(waiting&&view!=null&&c.currentScreen==null){waiting=false;c.setScreen(new StartScreen());}
             if(Trail.active!=null&&(c.currentScreen!=null||!Trail.active.valid()))Trail.active=null;
             if(aim!=null&&(c.currentScreen!=null||!aim.active())){
                 aim=null;if(c.currentScreen==null&&c.player!=null)tell("瞄準已取消，請重新確認棋局");
@@ -240,13 +250,13 @@ public final class Client implements ClientModInitializer {
                 else tell("請在角卡上點選物品、特性或法術");
             }
             while(quickKey.wasPressed()&&c.player!=null&&c.currentScreen==null){
-                if(Trail.active!=null)Trail.active.confirm(false);else if(aim!=null)aim.adjust();else if(!ReactionDialog.show(true))QuickActions.open(null);
+                if(Trail.active!=null)Trail.active.confirm(false);else if(aim!=null)aim.adjust();else if(view!=null&&view.ask!=null)SaveDialog.show(true);else if(!ReactionDialog.show(true))QuickActions.open(null);
             }
             while(open.wasPressed()&&c.player!=null){
                 if(Trail.active!=null){Trail.active=null;continue;}
                 if(aim!=null){aim=null;continue;}
                 if(view==null){waiting=ClientPlayNetworking.canSend(Host.Wire.ID);send("?");}
-                else if(c.currentScreen==null){selected=view.playing.getOrDefault(view.me,selected);c.setScreen(new Desk());}
+                else if(c.currentScreen==null){selected=view.playing.getOrDefault(view.me,selected);c.setScreen(new StartScreen());}
             }
             animate();
         });

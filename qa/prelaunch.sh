@@ -5,7 +5,7 @@ python qa/runtime.py
 cd "$(mktemp -d build/probe.XXXXXX)"
 cp=$(echo ../deps/{named,fabric,mapped-*}.jar ../deps/lib/*.jar|tr ' ' :)
 mkdir -p classes game/mods
-java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -d classes -cp "$cp:../classes" ../../qa/Check.java ../../qa/MovementCheck.java
+java -m jdk.compiler/com.sun.tools.javac.Main -proc:none -d classes -cp "$cp:../classes" ../../qa/*Check.java
 echo '{"schemaVersion":1,"id":"qa_mcvtt","version":"1.0.0","name":"QA","environment":"client","entrypoints":{"preLaunch":["qa.Check"]}}' >classes/fabric.mod.json
 (cd classes;zip -qr ../qa-dev.jar .)
 java -jar ../deps/remap.jar qa-dev.jar qa-prod.jar ../deps/yarn.tiny named intermediary ../deps/named.jar ../dev.jar ../deps/mapped*.jar

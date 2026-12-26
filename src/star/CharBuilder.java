@@ -224,9 +224,13 @@ final class CharBuilder {
                 var skills=path(bg.json(),"skillProficiencies.0");
                 if(skills.isJsonObject())for(int i=0;i<SKILL.size();i++)if("true".equals(str(skills,SKILL.get(i),"")))a.skills[i]+=pb();
             }
-            a.bio=shortText("Lv."+level+" "+String.join(" · ",choices.stream().filter(r->Set.of("race","subrace","class","subclass","background").contains(r.kind())).map(Row::name).toList()),160);
+            a.bio=shortText(String.join(" · ",choices.stream().filter(r->Set.of("race","subrace","class","subclass","background").contains(r.kind())).map(Row::name).toList()),160);
         }
-        a.level=level;a.casting=ability();
+        Profession.level(a,level);a.casting=ability();
+        Row job=get("class"),sub=get("subclass");
+        if(job!=null&&(base==null||a.profession.isEmpty())){
+            Profession.fromBuilder(a,job.name(),job.book(),sub==null?"":sub.name());
+        }
         if(base==null){
             a.scores=scores.clone();
             for(int j=0;j<18;j++){

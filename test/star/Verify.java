@@ -15,6 +15,9 @@ public class Verify {
     static Cmd q(String op,Actor a,int x,int z,int n,String s,String extra){return new Cmd(op,t.rev,a==null?"":a.id,x,z,n,0,s,extra);}
     static void run(User u,String op,Actor a,int x,int z,int i){t.apply(u,q(op,a,x,z,i,"",""));}
     public static void main(String[] args)throws Exception{
+        ActionFormTests.run();
+        ProfessionTests.run();
+        SummonTests.run();
         run(gm,"demo",null,0,0,0);List<Actor> actors=List.copyOf(t.actors.values());Actor a=actors.getFirst();
         ok(actors.size()==5,"mock encounter");
         Action f=a.actions.get(1);

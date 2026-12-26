@@ -18,6 +18,8 @@ import static star.Client.*;
 import static java.lang.Math.*;
 
 final class Desk extends Screen {
+    Screen home;
+    boolean battleOnly;
     boolean bestiary;
     static final int ink=0xeff7fb,sea=0xe7cc98,gold=0xf1c66e,muted=0xc5bcc6,rose=0xff8981,blue=0x92bafd;
     static final int[] colors={sea,muted,gold,0xe7a5ff,blue};
@@ -42,6 +44,12 @@ final class Desk extends Screen {
     final CharacterSheet sheet=new CharacterSheet(this);
     final Folio folio=new Folio(this);
     void updated(View old,boolean changed){
+        // A new player has no selected actor yet. An unrelated update must not
+        // clear a name being typed on the same physical blank card.
+        if(page==9&&sheet.blank&&old!=null&&old.scene.equals(view.scene)&&folio.held()
+            &&RoleCard.link(folio.stack()).isEmpty()&&old.gm==view.gm){
+            a=view.get(selected);return;
+        }
         if(changed||old!=null&&old.can(old.get(selected))&&!view.can(view.get(selected))){
             folio.reset();if(page>=9&&page!=13)go(9);
         }
@@ -169,6 +177,16 @@ final class Desk extends Screen {
             }
             finishSheet(x,y,dt);return;
         }
+        if(page==0&&battleOnly){
+            bottom=height-22;
+            btn("‹ 返回",7,4,55,gold,false,()->mc().setScreen(home));
+            label("先攻與回合",74,8,width-150,sea);
+            btn("×",width-25,4,19,rose,false,this::close);
+            survival();
+            String help=view.order.isEmpty()?"選擇角色，骰先攻後由 DM 開始戰鬥":"點角色看可用操作，輪到自己才能移動。";
+            label(until>System.currentTimeMillis()?notice:hover.isEmpty()?help:hover,10,height-15,width-20,gold);
+            return;
+        }
         int w=(width-60)/pages.length;
         btn("角卡",3,4,29,gold,false,()->{folio.reset();sheet.blank=false;go(9);});
         for(int k=0;k<pages.length;k++){
@@ -206,9 +224,10 @@ final class Desk extends Screen {
         if(enter!=null)field.render(g,x,y,dt);
         boolean builder=page==13||page==9&&sheet.blank;
         if(until>System.currentTimeMillis()||!hover.isEmpty()||page==9){
-            int sy=sheet.inPlace()?height-17:enter!=null||builder?height-41:height-17;
+            int sy=sheet.inPlace()||page==9&&sheet.blank?height-17:enter!=null||builder?height-41:height-17;
             String msg=until>System.currentTimeMillis()?notice:!hover.isEmpty()?hover:
-                enter!=null&&!hint.isEmpty()?hint:"MCVTT   ·   T 聊天    /    V 世界    /    Esc 返回";
+                !hint.isEmpty()?hint:page==9&&sheet.blank?"Esc 返回":page==9&&!sheet.editing&&a!=null&&!a.npc&&a.owner.equals(view.me)&&!a.id.equals(view.playing.get(view.me))
+                    ?"點「扮演角色」開始，或開啟「編輯」填寫數值":"T 聊天    /    V 跑團首頁    /    Esc 返回";
             if((page==9||builder)&&!sheet.inPlace())box(6,sy-2,width-12,14,0xff242327);
             text(fit(msg,width-23),11,sy,until>System.currentTimeMillis()?gold:muted);
         }
@@ -244,6 +263,15 @@ final class Desk extends Screen {
     void survival(){
         int x=10,w=width-20,col=w/3;
         var me=view.get(view.playing.get(view.me));
+        if(battleOnly&&view.order.isEmpty()&&view.actors.stream().noneMatch(view::can)){
+            int cx=width/2,cy=height/2;
+            label("還沒有可登記的角色",cx-120,cy-36,240,gold);
+            label("先建立角色並扮演，再設定生命上限。",cx-120,cy-19,240,ink);
+            btn("回跑團首頁",cx-120,cy+7,117,gold,true,()->mc().setScreen(new StartScreen()));
+            if(view.gm)btn("DM 手冊",cx+3,cy+7,117,()->mc().setScreen(new Handbook(0,this)));
+            else btn("DM 與封鎖",cx+3,cy+7,117,()->mc().setScreen(new Handbook(2,this)));
+            return;
+        }
         if(view.order.isEmpty()&&view.actors.stream().noneMatch(b->view.can(b)||b.enrolled||near.spots().containsKey(b.id))){
             var p=mc().player;
             var hand=p.getMainHandStack().isOf(RoleCard.ITEM)?net.minecraft.util.Hand.MAIN_HAND:
@@ -260,7 +288,7 @@ final class Desk extends Screen {
                     if(k==1)WorldMap.open(false);
                     else if(k==2)Guide.read.accept(Guide.PLAYER.pages);
                     else if(hand!=null){Client.cardHand=hand;Client.quickBoard=false;Client.openCard();}
-                    else if(has)close();
+                    else if(has)mc().setScreen(null);
                     else doIt("cardIssue");
                 });
                 label(tips[i],bx+110,y+4,bw-112,ink);
@@ -268,14 +296,22 @@ final class Desk extends Screen {
             btn("我的角色與 DM",x+2*col,bottom-18,col,()->mc().setScreen(new Handbook(1)));
             return;
         }
-        label(me==null?"生存模式 · 右鍵角卡，按「扮演角色」":me.title()+"  ·  "+near.movement()+"  "+near.left()+" 呎   "+(me.fly>0?"雙擊跳躍飛行":""),x,31,w-77,sea);
-        btn("領空白卡",width-80,27,70,()->doIt("cardIssue"));
         var current=view.get(view.turn);
+        if(battleOnly){
+            if(current==null&&!view.can(a))view.actors.stream().filter(view::can).findFirst().ifPresent(this::choose);
+            String state=current==null?"已登記 "+view.actors.stream().filter(b->view.can(b)&&b.enrolled).count()+" 名角色":
+                me!=null&&view.order.contains(me.id)?near.frozen()?"等待行動":near.movement()+" 剩 "+near.left()+" 呎":"先攻共 "+view.order.size()+" 名角色";
+            label(state,x,31,w-77,sea);
+            btn(view.gm?"DM 手冊":"我的角卡",width-80,27,70,()->mc().setScreen(new Handbook(view.gm?0:1,this)));
+        }else{
+            label(me==null?"生存模式 · 右鍵角卡，按「扮演角色」":me.title()+"  ·  "+near.movement()+"  "+near.left()+" 呎   "+(me.fly>0?"雙擊跳躍飛行":""),x,31,w-77,sea);
+            btn("領空白卡",width-80,27,70,()->doIt("cardIssue"));
+        }
         label(current==null?"本團先攻登記  /  點選下方角色":"本團 · 第 "+view.round+" 輪 · "+current.title()+" 行動",x,53,w-80,gold);
         if(view.can(a))btn("隨身動作",width-80,47,70,()->QuickActions.open(a));
         List<Actor> list=new ArrayList<>();
         for(String id:view.order)if(view.get(id)!=null)list.add(view.get(id));
-        for(Actor b:view.actors)if(!list.contains(b)&&(view.can(b)||current==null&&(b.enrolled||near.spots().containsKey(b.id))))list.add(b);
+        for(Actor b:view.actors)if(!list.contains(b)&&(view.can(b)||!battleOnly&&current==null&&(b.enrolled||near.spots().containsKey(b.id))))list.add(b);
         int per=max(1,(bottom-128)/18),end=limit(per,list.size());
         for(int i=offset;i<end;i++){
             Actor b=list.get(i);
@@ -288,20 +324,40 @@ final class Desk extends Screen {
             btn("開啟 "+a.title(),x,bottom-37,col-2,()->{sheet.blank=false;go(9);});
             if(current==null&&!a.enrolled&&!a.npc&&a.max==0)
                 btn("設定生命",x+col,bottom-37,col-2,gold,true,()->{sheet.blank=false;sheet.editing=false;go(9);sheet.setupHP=true;});
-            else if(current==null&&!QuickActions.blocked(a).isEmpty())
+            else if(current==null&&!a.enrolled&&!a.npc&&a!=me&&a.owner.equals(view.me)){
+                boolean inPack=CardAlbum.carries(mc().player.getInventory(),a.id);
+                btn(inPack?"扮演角色":"補領角卡",x+col,bottom-37,col-2,gold,true,()->doIt(inPack?"playPack":"cardPrint"));
+            }else if(current==null&&!QuickActions.blocked(a).isEmpty())
                 btn(QuickActions.blocked(a),x+col,bottom-37,col-2,()->tell("先扮演有 HP 的角色或召喚怪物"));
             else if(current==null)btn(a.enrolled?"撤銷登記":"骰先攻",x+col,bottom-37,col-2,gold,true,()->{if(a.enrolled)emit("enroll",0,"","",0,0);else doIt("enroll");});
             else if(!view.order.contains(a.id)&&view.gm)btn("加入先攻",x+col,bottom-37,col-2,()->doIt("joinCombat"));
-            else if(view.gm)btn("退出先攻",x+col,bottom-37,col-2,()->doIt("release"));
-            if(a.npc&&view.gm)btn(a.body.isEmpty()?"領怪物卡":"收回怪物",x+2*col,bottom-37,col,()->doIt(a.body.isEmpty()?"cardPrint":"recall"));
+            else if(view.gm)btn("退出先攻",x+col,bottom-37,col-2,()->confirmFight("release",a,"讓 "+a.title()+" 退出先攻？","其他角色繼續戰鬥。"));
+            if(a.npc&&view.gm&&!view.order.contains(a.id))btn(a.body.isEmpty()?"領怪物卡":"收回怪物",x+2*col,bottom-37,col,()->doIt(a.body.isEmpty()?"cardPrint":"recall"));
             else if(a.hp==0&&a.max>0)btn("死亡豁免",x+2*col,bottom-37,col,()->doIt("death"));
-            else if(a==me)btn("結束扮演",x+2*col,bottom-37,col,()->doIt("unplay"));
+            else if(a==me&&!view.order.contains(a.id))btn("結束扮演",x+2*col,bottom-37,col,()->doIt("unplay"));
         }
         boolean leader=view.gm&&(view.party==null||view.party.lead().isEmpty()||view.me.equals(view.party.lead()));
         if(view.ask!=null)btn("繼續豁免",x,bottom-18,col-2,()->SaveDialog.show(true));
-        else if(leader)btn(current==null?"開始本團先攻":"結束本團戰鬥",x,bottom-18,col-2,gold,true,()->doIt(current==null?"beginLive":"stop"));
-        if(current!=null&&(leader||current.owner.equals(view.me)))btn("結束回合",x+col,bottom-18,col-2,sea,true,()->doIt("next"));
-        btn("我的角色與 DM",x+2*col,bottom-18,col,()->mc().setScreen(new Handbook(1)));
+        else if(leader&&(current!=null||view.actors.stream().anyMatch(b->view.can(b)&&b.enrolled)))
+            btn(current==null?"開始本團先攻":"結束本團戰鬥",x,bottom-18,col-2,current==null?gold:rose,true,()->{if(current==null)doIt("beginLive");else stopFight();});
+        if(current!=null&&(leader||current.owner.equals(view.me)))btn("結束回合",x+col,bottom-18,col-2,sea,true,()->confirmFight("next",current,"結束 "+current.title()+" 的回合？","下一位角色將開始行動。"));
+        if(!battleOnly)btn("我的角色與 DM",x+2*col,bottom-18,col,()->mc().setScreen(new Handbook(1,this)));
+        else if(view.pending!=null)btn("查看裁定",x+2*col,bottom-18,col,()->{Desk d=new Desk();d.home=this;mc().setScreen(d);d.go(5);});
+    }
+    void confirmFight(String op,Actor shown,String question,String detail){
+        String id=op.equals("release")?selected:view.turn;
+        if(shown==null||shown!=view.get(id)){tell("戰況已更新，請重新確認");return;}
+        var intent=new Intent(view,id,List.of());
+        mc().setScreen(new net.minecraft.client.gui.screen.ConfirmScreen(yes->{
+            if(view==null){mc().setScreen(null);return;}
+            mc().setScreen(this);
+            if(!yes)return;
+            if(!intent.current(view)){tell("戰況已更新，請重新確認");return;}
+            send(G.toJson(new Cmd(op,view.rev,id,0,0,0,0,"","")));
+        },Text.literal(question),Text.literal(detail)));
+    }
+    void stopFight(){
+        confirmFight("stop",view.get(view.turn),"結束本團戰鬥？","將清空本團所有人的先攻順序，解除本場移動限制。");
     }
     void worldAim(){
         if(!same()){tell("請先到棋盤所在維度");return;}
@@ -473,7 +529,7 @@ final class Desk extends Screen {
             String[] ops={"beginLive","next","stop","strict","anchor","undo","team","hide","rest"};
             for(int j=0;j<names.length;j++){
                 int k=j;btn(names[j],10+j%3*col,76+j/3*19,col-3,j==5?gold:ink,false,()->{
-                    if(k==3)go(0);else if(k==4)mc().setScreen(new Handbook(0));else if(k<9)doIt(ops[k]);else if(k==9)who++;else emit("owner",0,"",k==10?user():"",0,0);
+                    if(k==2)stopFight();else if(k==3)go(0);else if(k==4)mc().setScreen(new Handbook(0));else if(k<9)doIt(ops[k]);else if(k==9)who++;else emit("owner",0,"",k==10?user():"",0,0);
                 });
             }
             if(a!=null)btn(remove.equals(a.id)?"再按一次移除":"移除所選角色",10,155,col-3,rose,false,()->{
@@ -524,8 +580,7 @@ final class Desk extends Screen {
     }
     Intent editIntent;
     void custom(int k,int section){
-        go(14);edit(k);editIntent=new Intent(view,a.id,List.of());
-        if(k<0){draft.name="";draft.hit=0;draft.dice="1d6";draft.section=new String[]{"","gear","feature","spell"}[section];field.setText("");focusInput();}
+        mc().setScreen(new ActionEditor(this,a,k,section));
     }
     void edit(int k){
         editIndex=k;editing=true;editFor=a.id;part=0;
@@ -793,6 +848,8 @@ final class Desk extends Screen {
         if(k==256&&page==13){sheet.creation.back();return true;}
         if(k==256&&page==4&&sheetMode){if(preview!=null&&preview.source().startsWith("MCVTT ·"))sheet.creation.open(10);else go(9);return true;}
         if(k==256&&page==9&&!sheet.form.isEmpty()){sheet.change(sheet.tab);return true;}
+        if(k==256&&page==9&&sheet.blank&&sheet.tab<0){sheet.backBlank();return true;}
+        if(k==256&&page==9&&battleOnly&&folio.edit==0){go(0);return true;}
         if(k==256&&tray.expanded){tray.expanded=false;return true;}
         if(k==257||k==335){if(enter!=null)enter.run();return true;}
         if(aimKey.matchesKey(k,scan)&&!field.isFocused()&&page==0&&action>=0){worldAim();return true;}
@@ -800,8 +857,9 @@ final class Desk extends Screen {
         if(k==256&&ruler){ruler=measuring=false;return true;}
 
         if(k==256&&action>=0){cancel();return true;}
+        if(k==256&&(!sheetMode||page==9)&&home!=null){mc().setScreen(home);return true;}
         if(Client.open.matchesKey(k,scan)&&!field.isFocused()){
-            if(sheetMode&&page==9){go(0);return true;}
+            if(sheetMode&&page==9){mc().setScreen(new StartScreen());return true;}
             if(page==11&&folio.paint.dirty)return folio.key(256,0);
             close();return true;
         }

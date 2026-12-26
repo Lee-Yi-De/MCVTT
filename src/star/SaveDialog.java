@@ -35,8 +35,10 @@ final class SaveDialog extends Screen {
     }
     protected void init(){
         int x=width/2-130,y=height/2-94;
+        String draft=extra==null?"":extra.getText();
         extra=addDrawableChild(new net.minecraft.client.gui.widget.TextFieldWidget(textRenderer,x+12,y+81,236,17,Text.literal("額外骰式")));
         extra.setMaxLength(48);extra.setPlaceholder(Text.literal("本次額外加值，例如 1d4-2"));
+        extra.setText(draft);
         for(int i=0;i<3;i++){
             int k=i==0?0:i==1?1:-1;
             button(new String[]{"普通","優勢","劣勢"}[i],x+12+80*i,y+106,76,()->mode=k);
@@ -48,7 +50,7 @@ final class SaveDialog extends Screen {
             sent=true;send(G.toJson(new Cmd("saveAnswer",view.rev,request.target(),0,0,0,mode,extra.getText().strip(),request.token())));
         });
     }
-    @Override public void close(){deferred=key(request);mc().setScreen(parent);tell("按 V → 豁免，可繼續擲骰");}
+    @Override public void close(){deferred=key(request);mc().setScreen(parent);tell("回到世界按 "+quickKey.getBoundKeyLocalizedText().getString()+" 可繼續豁免擲骰");}
     public boolean shouldPause(){return false;}
     public void renderBackground(DrawContext g,int x,int y,float tick){}
     public void render(DrawContext g,int mx,int my,float dt){

@@ -67,6 +67,8 @@ public final class Table {
     }
     static class Actor {
         String id=id(),owner="",name="",skin="",bio="";
+        String profession="";
+        boolean companion;
         boolean npc,hidden,slim,bonus,reaction,stable,dead,deathRolled;
         int passed,failed;
         int fly,swim,climb,burrow;
@@ -75,7 +77,7 @@ public final class Table {
         double travel;
         String training="",body="",pilot="",keeper="";
         String title(){return name.isBlank()?"玩家角色":name;}
-        void clearWorld(){timed=new ArrayList<>();dashing=dodging=disengaged=false;body=pilot="";enrolled=false;travel=0;}
+        void clearWorld(){companion=false;timed=new ArrayList<>();dashing=dodging=disengaged=false;body=pilot="";enrolled=false;travel=0;}
         int level,casting=-1; int[] scores=new int[6];
         String concentrating="",intro="",requester="",portrait="";int layout,stature;
         void resetTurn(){dashing=dodging=disengaged=false;travel=0;walked=used=0;bonus=reaction=deathRolled=false;}
@@ -137,6 +139,8 @@ public final class Table {
             if(!name.isEmpty()||npc)name=clean(name,24);if(intro==null)intro="";if(!intro.isEmpty())intro=clean(intro,160);check(bio!=null&&bio.length()<=160&&max>=(npc?1:0)&&max<=9999&&hp>=0&&hp<=max&&ac>=0&&ac<=60&&speed>=0&&speed<=100,"角色數值超出範圍");
             for(int[] a:new int[][]{mod,saves,skills,cap}) for(int v:a)check(v>=-30&&v<=99,"加值不正確");
             check(mod.length==6&&saves.length==6&&skills.length==18&&cap.length==10&&actions.size()<=64,"欄位數量不正確");
+            Profession.validate(this);
+            check(!companion||npc&&!owner.isEmpty(),"召喚物必須有主人");
             for(int v:cap)check(v>=0,"法術位不能是負數");
             slots=cap.clone();for(Action a:actions)a.validate();
             for(var set:List.of(res,immune,weak))check(Arrays.asList(TYPES).containsAll(set),"未知傷害屬性");
@@ -230,7 +234,7 @@ public final class Table {
         // Pre-consent encounters cannot assert consent after migration.
         if(!order.isEmpty()||pending!=null)party.stopped(this);
         for(Actor a:actors.values())a.enrolled=false;
-        info("手冊主持已啟用，請在 V → 我的角色與 DM 選擇主持人");
+        info("手冊主持已啟用，請在 V → DM 與封鎖 選擇主持人");
     }
     transient Map<String,Adventure.Spot> live=new LinkedHashMap<>();
     // Inventory is external to the board. Restoring a turn must not issue items again.
@@ -372,7 +376,7 @@ public final class Table {
         check(key!=null&&!key.isBlank()&&key.equals(held),"請手持綁定這名角色的角卡");
         Actor a=actors.get(key);
         check(a!=null&&!secret(a)&&(u.id.equals(a.owner)||u.gm&&a.owner.isEmpty()),"僅限自己的公開角色或尚未分配的主持角色");
-        check((a.body.isEmpty()&& !a.name.isBlank()),"請先命名玩家角色，怪物請以 Shift＋右鍵召喚");
+        check((!a.companion&&a.body.isEmpty()&& !a.name.isBlank()),"請先命名玩家角色，怪物請以 Shift＋右鍵召喚");
         check(order.stream().noneMatch(k->!key.equals(k)&&u.id.equals(actors.get(k).pilot)),"請先退出先攻");
         check(order.stream().noneMatch(k->k.equals(key)&&!actors.get(k).pilot.isEmpty()&&!actors.get(k).pilot.equals(u.id)),"已有參戰角色，請先退出先攻");
         check(!playing.containsValue(key)||key.equals(playing.get(u.id)),"這名角色正在扮演中");
@@ -521,7 +525,7 @@ public final class Table {
             case "","0"->"";case "1"->"self";case "2"->"gm";case "3"->"blind";default->throw new IllegalArgumentException("未知擲骰模式");
         };
         if(scope.isEmpty()){say(2,party==null?"":u.id,"",body);return;}
-        if(party!=null&&(scope.equals("blind")||scope.equals("gm")))check(u.gm||party.dm.containsKey(u.id),"請先在 V → 我的角色與 DM 選擇 DM");
+        if(party!=null&&(scope.equals("blind")||scope.equals("gm")))check(u.gm||party.dm.containsKey(u.id),"請先在 V → DM 與封鎖 選擇 DM");
         say(2,u.id,scope,"["+DICE[Integer.parseInt(visibility)]+"] "+body);
     }
     static double dist(Actor a,int x,int z){return hypot(a.x-x,a.z-z);}
@@ -876,7 +880,7 @@ public final class Table {
                 case "requestAction" -> requestAction(u,a,text);
                 case "myImport" -> {
                     check(u.gm||party!=null&&!needsReview(u.id),"玩家請先送交 DM 審核");
-                    if(party!=null)check(actors.values().stream().filter(b->b.owner.equals(u.id)).count()<8,"個人角色已達 8 名");
+                    if(party!=null)check(actors.values().stream().filter(b->!b.npc&&b.owner.equals(u.id)).count()<8,"個人角色已達 8 名");
                     var pc=prepare(text,u.id,false);check(!pc.npc,"請選 PC");add(pc,x,z);
                 }
                 case "withdraw","approve","decline" -> reviewCard(u,q);
@@ -904,6 +908,14 @@ public final class Table {
                     Roll r=d20(0,m),sum=Adventure.plus(r,text);
                     info(a.name+" 死亡豁免 "+sum.desc+" "+a.death(r.total==1||r.total==20?r.total:sum.total>=10?10:2));
                 }
+                case "rest" -> {
+                    check(own&&!secret(a)&&(!a.npc||u.gm),"只能替自己的角色長休");
+                    check(!order.contains(a.id),"請先退出先攻，再長休");
+                    check(!a.dead,"死亡角色需要先復活");
+                    a.resetDeath();a.focusOff();a.hp=a.max;a.temp=0;a.slots=a.cap.clone();
+                    a.states.clear();a.timed.clear();for(Action f:a.actions)if(f.slot>0)f.left=f.uses;
+                    info(a.title()+" 已長休 · 回復生命和法術位，解除狀態");
+                }
                 case "inline","custom" -> {
                     check(own&&!secret(a)&&(u.gm||!a.npc&&(!needsReview(u.id)||q.op.equals("inline")&&q.arg.equals("fly"))&&!order.contains(a.id)),"先攻中或審核模式請由 DM 修改");
                     if(q.op.equals("inline"))Adventure.edit(a,q.arg,i,text,u.gm);
@@ -920,7 +932,7 @@ public final class Table {
                 }
                 case "enroll" -> {
                     check(own&&!secret(a)&&order.isEmpty()&&(a.enrolled||a.conscious()&&live.containsKey(a.id)),"請先扮演有 HP 的角色或召喚怪物");
-                    check(u.gm||a==role(u.id,false),"請先扮演這張卡");
+                    check(u.gm||Summons.owned(a,u.id)||a==role(u.id,false),"請先扮演這張卡");
                     if(a.enrolled){a.enrolled=false;info(a.title()+" 取消先攻登記");}
                     else{
                         Roll r=Adventure.plus(d20(a.mod[1],a.mode(m,false,true)),text);
@@ -943,7 +955,7 @@ public final class Table {
                 }
                 case "hero" -> {
                     check(u.gm||!needsReview(u.id),"請在圖鑑送審角色，或請主持人分配");
-                    check(party==null&&u.gm||actors.values().stream().filter(t->t.owner.equals(u.id)).count()<8,"個人角色已達 8 名");
+                    check(party==null&&u.gm||actors.values().stream().filter(t->!t.npc&&t.owner.equals(u.id)).count()<8,"個人角色已達 8 名");
                     check(u.gm||order.stream().noneMatch(k->u.id.equals(actors.get(k).pilot)),"參戰中請先完成遭遇");
                     add(Adventure.blank(text.isBlank()?"":clean(text,24),u.id),x,z);
                 }
@@ -963,7 +975,7 @@ public final class Table {
                     boolean real=q.op.equals("castLive")||reaction;
                     check(own,"請選自己的角色");
                     if(real||q.op.equals("use"))check(i>=0&&i<a.actions.size(),"請重新選擇動作");
-                    if(real)check((u.gm&&a.npc||a==role(u.id,u.gm))&&!secret(a),"請先扮演這名角色");
+                    if(real)check((u.gm&&a.npc||Summons.owned(a,u.id)&&!a.body.isEmpty()||a==role(u.id,u.gm))&&!secret(a),"請先扮演這名角色");
                     if(real&&order.contains(a.id))check(!a.dead,"死亡角色無法行動");
                     boolean locked=real?order.contains(a.id):strict&&!order.isEmpty()&&!u.gm;
                     
@@ -1066,11 +1078,11 @@ public final class Table {
                                 case "mod" -> {Arrays.fill(a.scores,0);a.mod=nums(text,6,-30,50);for(int j=0;j<18;j++)a.skills[j]=a.mod[ATTR[j]];}
                                 case "saves" -> a.saves=nums(text,6,-30,50);
                                 case "skills" -> a.skills=nums(text,18,-30,50);
-                                case "slots" -> {int[] p=nums(text,9,0,99);System.arraycopy(p,0,a.cap,1,9);a.slots=a.cap.clone();}
+                                case "slots" -> {int[] p=nums(text,9,0,99);if(!Arrays.equals(p,Arrays.copyOfRange(a.cap,1,10)))Profession.manual(a);System.arraycopy(p,0,a.cap,1,9);a.slots=a.cap.clone();}
                                 case "slotEdit" -> {
                                     check(i>0&&i<=9,"請指定 1 至 9 環");
                                     int[] p=nums(text,2,0,99);check(p[0]<=p[1],"剩餘法術位不可超過上限");
-                                    a.slots[i]=p[0];a.cap[i]=p[1];
+                                    if(a.cap[i]!=p[1])Profession.manual(a);a.slots[i]=p[0];a.cap[i]=p[1];
                                 }
                                 case "spellStep" -> {
                                     check(i>=0&&i<a.actions.size(),"請重新選擇法術");
@@ -1080,7 +1092,7 @@ public final class Table {
                                     spell.perLevel=text.isBlank()||text.equals("0")?null:text.toLowerCase(Locale.ROOT);
                                     Casting.validate(spell);
                                 }
-                                case "sheetLevel" -> {check(i>=0&&i<6,"施法能力錯誤");a.level=n(text,1,20);a.casting=i;}
+                                case "sheetLevel" -> {check(i>=0&&i<6,"施法能力錯誤");Profession.level(a,n(text,1,20));a.casting=i;}
                                 case "sheetScore" -> {
                                     check(i>=0&&i<6,"能力編號錯誤");int score=n(text,1,30);
                                     int value=floorDiv(score-10,2),diff=value-a.mod[i];
@@ -1091,7 +1103,6 @@ public final class Table {
                                 case "give" -> {check(a.actions.size()<64,"動作已滿");Action f=G.fromJson(text,Action.class);f.validate();a.actions.add(f);}
                                 case "forget" -> a.actions.remove(i);
                                 case "edit" -> {Action f=G.fromJson(text,Action.class);f.validate();a.actions.set(i,f);}
-                                case "rest" -> {check(!a.dead,"死亡角色請用生命與防禦欄位手動復活");a.resetDeath();a.focusOff();a.hp=a.max;a.temp=0;a.slots=a.cap.clone();a.states.clear();a.timed.clear();for(Action f:a.actions)if(f.slot>0)f.left=f.uses;}
                                 case "status" -> {
                                     String st=STATES[i];
                                     if(st.equals("專注")&&!a.has(st))check(a.conscious(),"昏迷或 0 HP 時無法開始專注");
@@ -1107,7 +1118,7 @@ public final class Table {
                                 case "hp","stats" -> "HP "+a.hp+"/"+a.max+" 臨時 "+a.temp;
                                 case "slotEdit" -> i+"環法術位 "+a.slots[i]+"/"+a.cap[i];
                                 case "spellStep" -> a.actions.get(i).name+" · "+(a.actions.get(i).perLevel==null?"升環效果另判":"每環 +"+a.actions.get(i).perLevel);
-                                case "rest" -> "長休";case "give" -> "取得 "+a.actions.getLast().name;default -> "資料更新";});
+                                case "give" -> "取得 "+a.actions.getLast().name;default -> "資料更新";});
                         }
                     }
                 }
