@@ -1,0 +1,82 @@
+name: Publish MCVTT 0.23.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/publish-0.23.0.yml']
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'Clarence-Smith/MCVTT' && github.event.before == '8d4003a04927acc529c192a85935e76365b0ac32'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      SOURCE: '2f24a3d7bbd2a6df1c6db4fd2857e89813ea360f'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: '2f24a3d7bbd2a6df1c6db4fd2857e89813ea360f'
+          persist-credentials: false
+      - name: Build the pinned mod and verify Prism with JEI
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE"
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          python3 build.py
+          python3 prism.py
+          python3 qa/verify_release.py
+          bash qa/prelaunch.sh
+          bash qa/liveworld.sh
+      - name: Prepare player and DM guides and checksums
+        run: |
+          set -euo pipefail
+          cp PLAYER.md dist/MCVTT-0.23.0-Player.md
+          cp DM.md dist/MCVTT-0.23.0-DM.md
+          cd dist
+          sha256sum MCVTT-0.23.0-Prism-JEI.zip MCVTT-0.23.0.jar MCVTT-0.23.0-Player.md MCVTT-0.23.0-DM.md > SHA256SUMS.txt
+          cat > NOTES.md <<'EOF'
+          ## 第一次玩的朋友，請先下載 Prism 整包
+
+          **[下載 MCVTT-0.23.0-Prism-JEI.zip](https://github.com/Clarence-Smith/MCVTT/releases/download/v0.23.0/MCVTT-0.23.0-Prism-JEI.zip)**
+
+          PrismLauncher → 新增實例 → 匯入，選擇完整 ZIP，指定 Java 21。已有 Minecraft Java 1.21.1 Fabric 的玩家可下載 JAR 並安裝 Fabric API。升級前請備份世界，移除舊版 JAR。主機與所有玩家都要更新到 0.23.0。
+
+          ## 這次先試這幾件事
+
+          - **按 V 看下一步**，可以直接建角或開啟 25 節玩家手冊。持有 DM 手冊時有 20 節主持教學。
+          - **書＋皮革**合成角卡冊，右鍵選「全部收好」。隨身的冊子最多保護 16 張角卡，散卡照常掉落。
+          - **角卡 → 職業 Lv** 可以升級、兼職、預覽法術位。舊卡若未指定職業，請先選職業，再套用自動法術位。魔契師與自訂職業需手填。
+          - **法術 → ＋** 可以寫戲法和 1～9 環法術。戰鬥外按 **B → 長休** 恢復資源。
+          - **B → 召喚物** 可建立召喚法術。瞄準 12 格內空地施放，能自己指揮、領卡和收回。每位玩家一隻範例夥伴，特殊能力與持續時間依團規處理。另修正怪物生成後立刻消失。
+          - 從 0.18.0 升級也包含 RP 空間場內外未讀、進區補發、在場名單與自訂動作編輯器。
+
+          已通過伺服器邏輯、離線測試世界及介面按鈕模擬測試。實際多人連線、不同 GUI 比例與輸入法仍需玩家試跑。
+
+          [玩家手冊](https://github.com/Clarence-Smith/MCVTT/blob/v0.23.0/PLAYER.md) · [DM 手冊](https://github.com/Clarence-Smith/MCVTT/blob/v0.23.0/DM.md) · [回報問題](https://github.com/Clarence-Smith/MCVTT/issues/new/choose)
+          EOF
+      - name: Publish this test version
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view v0.23.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create v0.23.0 --repo "$GITHUB_REPOSITORY" --target "$SOURCE" --prerelease --title 'MCVTT 0.23.0 測試版｜角卡冊、職業升級與玩家召喚' --notes-file NOTES.md MCVTT-0.23.0.jar MCVTT-0.23.0-Prism-JEI.zip MCVTT-0.23.0-Player.md MCVTT-0.23.0-DM.md SHA256SUMS.txt
+          fi
+          gh release view v0.23.0 --repo "$GITHUB_REPOSITORY" --json assets,isDraft,isPrerelease,url --jq '(.isDraft == false) and .isPrerelease and (.assets | length == 5)' | grep -x true
+          test "$(gh api repos/$GITHUB_REPOSITORY/git/ref/tags/v0.23.0 --jq .object.sha)" = "$SOURCE"
+      - name: Verify all five public downloads without signing in
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          mkdir -p anonymous
+          for f in SHA256SUMS.txt MCVTT-0.23.0-Prism-JEI.zip MCVTT-0.23.0.jar MCVTT-0.23.0-Player.md MCVTT-0.23.0-DM.md; do
+            curl -qfsSL --retry 4 --retry-delay 4 --retry-all-errors --max-time 90 "https://github.com/$GITHUB_REPOSITORY/releases/download/v0.23.0/$f" -o "anonymous/$f"
+          done
+          cd anonymous
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          echo 'Verified the public v0.23.0 release.'
